@@ -58,5 +58,18 @@ node_modules
 
 # scripts and temp files
 backend/scripts/
+.local-backups/
+frontend/test-results/
+frontend/playwright-report/
+frontend/.next-g2-check/
 topics.json
 *topics.json
+
+# Local source material and generated exports (preserved outside Git)
+/outputs/
+/HÌNH ẢNH MINH HỌA/
+/B2026. Khung Nội dung hỗ trợ dạy và học ký hiệu.xlsx
+/Chương trình sách học vietsign lớp 1-B1-B10.xlsx
+~$*.xlsx
+/database/vietsign_clean_from_volume_fixed.sql
+/database/vietsignschool_fixed.sql
