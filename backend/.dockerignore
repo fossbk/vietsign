@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+**/.env*
+**/*.pem
+**/*.key
+src/features/curriculum/fixtures/
+src/features/curriculum/services/curriculumPreview.service.js

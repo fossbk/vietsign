@@ -1,17 +1,12 @@
-FROM node:20-alpine
-
+FROM node:22-alpine
 RUN apk add --no-cache ffmpeg
-
 WORKDIR /app
-
-COPY package*.json ./
-# Cài đặt toàn bộ dependencies bao gồm cả devDependencies (nơi chứa nodemon)
-RUN npm install
-# Cài thêm nodemon global để chắc chắn có thể chạy lệnh nodemon trực tiếp nếu cần
-RUN npm install -g nodemon
-
-COPY . .
-
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=node:node src ./src
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
+USER node
 EXPOSE 5000
-
-CMD ["npm", "run", "dev"]
+ENV PORT=5000
+CMD ["node", "src/index.js"]

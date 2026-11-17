@@ -1,0 +1,80 @@
+name: Publish verified images
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful VietSign CI run on main (not a PR run)
+        required: true
+        type: string
+      expected_sha:
+        description: Exact 40-character commit SHA reviewed for this release
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: image-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: image-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source CI identity, jobs and artifact
+        id: candidate
+        uses: actions/github-script@v7
+        env:
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        with:
+          script: |
+            await require('./scripts/release/verify-ci-run.cjs')({github, context, core});
+      - name: Download artifact and enforce GitHub archive digest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.candidate.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.candidate.outputs.artifact_digest }}
+        run: |
+          node scripts/release/download-artifact.cjs candidate.zip
+          python -m zipfile -e candidate.zip ci-images
+      - name: Verify and load the tested bytes (never rebuild)
+        env:
+          RELEASE_SHA: ${{ inputs.expected_sha }}
+          SOURCE_RUN_ID: ${{ inputs.ci_run_id }}
+          SOURCE_RUN_ATTEMPT: ${{ steps.candidate.outputs.run_attempt }}
+        run: node scripts/release/image-bundle.cjs verify ci-images
+      - name: Log in for explicit publication only
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publish SHA tags only and record immutable digests
+        env:
+          RELEASE_SHA: ${{ inputs.expected_sha }}
+          SOURCE_RUN_ID: ${{ inputs.ci_run_id }}
+          SOURCE_RUN_ATTEMPT: ${{ steps.candidate.outputs.run_attempt }}
+          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+          IMMUTABLE_SHA_TAGS_CONFIRMED: ${{ vars.IMMUTABLE_SHA_TAGS_CONFIRMED }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: node scripts/release/publish.cjs ci-images
+      - name: Retain release or partial-release record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-images/publication.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Remove registry session
+        if: always()
+        run: docker logout

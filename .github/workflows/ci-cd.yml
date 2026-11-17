@@ -1,100 +1,107 @@
-name: VietSign CI - Build and Push
-
+name: VietSign CI
 on:
   push:
-    branches: ["main"] # Tự động chạy khi push vào nhánh main
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - "k8s/**"
-      - ".github/workflows/**"
-  workflow_dispatch: # Cho phép chạy thủ công từ tab Actions
-
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
-  actions: write
   contents: read
-
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  build-and-push:
+  verify:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 35
+    env:
+      HUSKY: '0'
+      CURRICULUM_AI_WORKER_ENABLED: 'false'
+      CURRICULUM_TEST_DB_URL: mysql://root:g1-fixture-only@127.0.0.1:33129/curriculum_g1_test
+      CURRICULUM_M1_SCHEMA_TEST_URL: mysql://root:g1-fixture-only@127.0.0.1:33129/curriculum_m1_schema_test
+      CURRICULUM_TEST_MINIO_PORT: '33130'
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Get Short SHA
-        id: vars
-        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-
-      - name: Get Backend Version
-        id: be_version
-        run: echo "version=$(node -p "require('./backend/package.json').version")" >> $GITHUB_OUTPUT
-
-      - name: Get Frontend Version
-        id: fe_version
-        run: echo "version=$(node -p "require('./frontend/package.json').version")" >> $GITHUB_OUTPUT
-
-      # Extract metadata (tags, labels) for Docker
-      - name: Extract Backend metadata
-        id: meta-be
-        uses: docker/metadata-action@v5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/vietsign-be
-          tags: |
-            type=raw,value=latest
-            type=raw,value=v${{ steps.be_version.outputs.version }}
-            type=raw,value=${{ steps.vars.outputs.sha_short }}
-
-      # 1. Build & Push Backend
-      - name: Build and Push Backend
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          push: true
-          tags: ${{ steps.meta-be.outputs.tags }}
-          labels: ${{ steps.meta-be.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: false
-
-      # Extract metadata for Frontend
-      - name: Extract Frontend metadata
-        id: meta-fe
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/vietsign-fe
-          tags: |
-            type=raw,value=latest
-            type=raw,value=v${{ steps.fe_version.outputs.version }}
-            type=raw,value=${{ steps.vars.outputs.sha_short }}
-
-      # 2. Build & Push Frontend
-      - name: Build and Push Frontend
-        uses: docker/build-push-action@v5
-        with:
-          context: ./frontend
-          push: true
-          tags: ${{ steps.meta-fe.outputs.tags }}
-          labels: ${{ steps.meta-fe.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: false
-
-      # 3. Cleanup old workflow runs
-      - name: Delete old workflow runs
-        uses: Mattraks/delete-workflow-runs@v2
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend --ignore-scripts
+      - name: Release guard unit tests
+        run: node --test scripts/release/*.test.cjs
+      - name: Isolated test services (GitHub-hosted runner only)
+        run: |
+          docker run -d --rm --name curriculum-ci-mysql -p 127.0.0.1:33129:3306 -e MYSQL_ROOT_PASSWORD=g1-fixture-only --tmpfs /var/lib/mysql mysql:8.0
+          docker run -d --rm --name curriculum-ci-minio -p 127.0.0.1:33130:9000 -e MINIO_ROOT_USER=g1testadmin -e MINIO_ROOT_PASSWORD=g1-fixture-only --tmpfs /data minio/minio:latest server /data
+          node scripts/release/wait-test-services.cjs
+      - name: Backend and schema regressions (no skipped tests)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-results
+          node --test backend/tests/*.test.js | tee ci-results/backend.tap
+          node scripts/release/check-test-report.cjs ci-results/backend.tap
+      - name: Curriculum lint
+        working-directory: frontend
+        run: node node_modules/eslint/bin/eslint.js src/features/curriculum src/domain/entities/Curriculum*.ts src/app/curriculum e2e/curriculum-*.spec.ts playwright.g*.config.ts
+      - name: Build and typecheck
+        working-directory: frontend
+        run: |
+          npm run build -- --webpack
+          node node_modules/typescript/bin/tsc --noEmit
+      - name: Browser regressions G1 through G5C
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:curriculum:g5c
+      - name: Stop only this job's disposable services
         if: always()
+        run: docker stop curriculum-ci-mysql curriculum-ci-minio || true
+      - name: Retain verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          retain_days: 0
-          keep_minimum_runs: 10
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ci-results/
+            frontend/test-results/g5c/
+          retention-days: 14
+  images:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      RELEASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact checkout without registry credentials
+        run: |
+          docker build --pull --platform linux/amd64 --provenance=false --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "vietsign-ci-backend:sha-$RELEASE_SHA" backend
+          docker build --pull --platform linux/amd64 --provenance=false --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "vietsign-ci-frontend:sha-$RELEASE_SHA" frontend
+      - name: Check production images without DB or external network
+        run: node scripts/release/smoke-images.cjs
+      - name: Save tested images and checksums
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: node scripts/release/image-bundle.cjs create ci-images
+      - name: Retain immutable candidate artifact (no push)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-images-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-images/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
