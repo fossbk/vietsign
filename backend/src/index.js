@@ -19,7 +19,7 @@ const app = express();
 // CORS - cho phép FE từ mọi domain gọi API
 app.use(cors());
 
-app.use(express.json());
+app.use(require('./middleware/jsonBody.middleware').createJsonBodyMiddleware(authRequired));
 app.use(express.urlencoded({ extended: true }));
 
 // Swagger Documentation
