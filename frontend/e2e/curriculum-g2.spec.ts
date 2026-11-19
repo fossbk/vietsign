@@ -7,9 +7,10 @@ const rounds=require('../../backend/src/features/curriculum/services/curriculumR
 const manifest=require('../../backend/tests/fixtures/g2-technical.json');
 const context={items:manifest.items,assets:manifest.assets,starPolicies:{'g2-technical-only':{thresholds:[50,80,100],memory_stars:[{max_moves:18,stars:3},{max_moves:27,stars:2},{max_moves:54,stars:1}]}}};
 const label=(p:any)=>p.label||p.content||'';
-async function fixture(page:Page,id:string,{lostAnswer=false,lostSubmit=false}={}){
+async function fixture(page:Page,id:string,{lostAnswer=false,lostSubmit=false,draftNavigation=false}={}){
  await page.addInitScript(()=>{localStorage.setItem('access_token','g2-synthetic-only');localStorage.setItem('user',JSON.stringify({user_id:991,code:'TEACHER',name:'Synthetic test'}));localStorage.setItem('sidebar_open','false');});
  const source=manifest.fixtures.find((f:any)=>f.id===id),config=rounds.snapshot(compiler.compile(source.author,context));
+ if(draftNavigation){config.previewNavigation=true;config.sourcePackage={phase:'G3A'};config.draftNotices=['Synthetic media still needs approval'];}
  if(id==='missing-media')config.tasks[0].sample={type:'video',missing:true,label:'Missing sample'};
  const answers:any[]=[],requests:any[]=[],errors:string[]=[];let result:any=null,starts=0;
  const current=()=>({attemptId:'synthetic-attempt',activityId:991,versionId:2,isPreview:true,status:result?'finalized':'open',config:rounds.publicConfig(config,answers),answers:answers.map(a=>({eventId:a.event_id,taskId:a.task_id,...a.response})),result});
@@ -36,6 +37,19 @@ async function fixture(page:Page,id:string,{lostAnswer=false,lostSubmit=false}={
 }
 async function idle(page:Page){await expect(page.getByText('Đang lưu thao tác…',{exact:true})).toHaveCount(0);}
 async function nextRound(page:Page){await page.getByRole('button',{name:'Sang lượt tiếp theo →'}).click();}
+
+test('teacher preview can inspect a later round without completing or publishing unfinished content',async({page})=>{
+ const f=await fixture(page,'flashcards',{draftNavigation:true});
+ await expect(page.getByRole('note')).toContainText('giáo viên có thể đổi lượt');
+ await page.getByText('Nội dung cần duyệt · G3A',{exact:true}).click();
+ await expect(page.getByText('Synthetic media still needs approval',{exact:true})).toBeVisible();
+ const second=f.config.rounds[1];await page.getByRole('button',{name:`Lượt 2 · ${second.title}`,exact:true}).click();
+ await expect(page.getByLabel('Tiến độ hoạt động')).toContainText('Lượt 2/2');
+ expect(f.answers).toHaveLength(0);
+ const task=f.config.tasks.find((t:any)=>t.roundId===second.id);await page.getByRole('button',{name:`Lật thẻ ${task.label}`,exact:true}).click();await idle(page);
+ expect(f.answers).toHaveLength(1);await expect(page.getByRole('button',{name:'Lưu kết quả hoạt động'})).toBeDisabled();
+ expect(f.errors).toEqual([]);
+});
 
 for(const id of ['flashcards','matching','quiz','count-low','count-high','sequence','puzzle','bucket','memory','recording']){
  test(`${id}: completes every round with server feedback`,async({page})=>{

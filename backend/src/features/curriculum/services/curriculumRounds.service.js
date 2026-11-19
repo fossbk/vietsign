@@ -19,7 +19,7 @@ function roundState(config, answers=[]) {
         const complete=tasks.every(t=>terminal(config,t,answers));
         const solved=tasks.every(t=>history(answers,t.id).some(a=>read(a).correct===true));
         const dependencies=round.unlockAfterRound ? [round.unlockAfterRound] : [];
-        const available=dependencies.every(id=>{
+        const available=config.previewNavigation===true||dependencies.every(id=>{
             const dependency=results.find(r=>r.id===id);
             return round.unlockCondition==='solved_all' ? dependency?.solved : dependency?.complete;
         });
@@ -120,6 +120,7 @@ function snapshot(config) {
 }
 function publicConfig(config,answers=[]){return {
     runtime_version:2,game_type:config.game_type,icon:config.icon,title:config.title,instruction:config.instruction,
+    ...(config.previewNavigation===true?{previewNavigation:true,draftNotices:config.draftNotices,sourcePackage:{phase:config.sourcePackage?.phase}}:{}),
     compound:config.compound?{kind:config.compound.kind,groupCode:config.compound.groupCode,variantCode:config.compound.variantCode,sourceColumn:config.compound.sourceColumn,editorialStatus:config.compound.editorialStatus,practiceSpeaker:config.compound.practiceSpeaker,speakers:config.compound.speakers,units:config.compound.units.map(({id,order,text,speaker,blockedReason})=>({id,order,text,speaker,blockedReason})),model:config.compound.model}:undefined,
     policy:{max_retries:config.policy.max_retries,no_penalty:!!config.policy.no_penalty,completion:config.policy.completion},
     rounds:config.rounds.map(r=>({id:r.id,title:r.title,unlockAfterRound:r.unlockAfterRound,unlockCondition:r.unlockCondition,...roundState(config,answers).find(s=>s.id===r.id)})),
