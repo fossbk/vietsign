@@ -96,6 +96,9 @@ async function updateFeedback(id, feedback, callerId) {
     if (!row)
         c.fail('Lần nộp không tồn tại', 404);
     await access.assertStudentAccess(callerId, row.user_id, { feedback: true });
+    const [versioned] = await db.execute('SELECT attempt_id,game_type FROM curriculum_game_progress WHERE progress_id=?', [id]);
+    if (versioned[0]?.attempt_id && versioned[0].game_type === 'VideoPracticeRecorder')
+        c.fail('Bài ghi hình theo phiên bản phải dùng nhận xét từng mục để giữ lịch sử.', 410);
     await db.execute('UPDATE curriculum_game_progress SET teacher_feedback=? WHERE progress_id=?', [feedback, id]);
     return { progressId: id, teacherFeedback: feedback };
 }
