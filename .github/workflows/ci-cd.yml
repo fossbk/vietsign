@@ -1,4 +1,4 @@
-name: VietSign CI
+name: VietSign CI - Build and Push
 on:
   push:
     branches: [main]
@@ -9,7 +9,8 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Finish an in-progress publication; newer main runs must not interrupt it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -96,7 +97,7 @@ jobs:
       - name: Save tested images and checksums
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: node scripts/release/image-bundle.cjs create ci-images
-      - name: Retain immutable candidate artifact (no push)
+      - name: Retain tested candidate artifact
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
@@ -105,3 +106,39 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Check main still points at this candidate
+        id: current-main
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {data} = await github.rest.git.getRef({...context.repo, ref: 'heads/main'});
+            core.setOutput('sha', data.object.sha);
+            core.setOutput('publish', String(data.object.sha === context.sha));
+            if (data.object.sha !== context.sha) core.notice('Newer main commit exists; skip publication of this older candidate.');
+      - name: Log in to Docker Hub for automatic main publication
+        id: registry-login
+        if: steps.current-main.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publish tested images with original compatibility tags
+        if: steps.current-main.outputs.publish == 'true'
+        env:
+          PUBLISH_HEAD_SHA: ${{ steps.current-main.outputs.sha }}
+          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: node scripts/release/publish-automatic.cjs ci-images
+      - name: Retain automatic publication or partial-publication record
+        if: always() && steps.current-main.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: automatic-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-images/automatic-publication.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Remove registry session
+        if: always() && steps.registry-login.outcome == 'success'
+        run: docker logout
