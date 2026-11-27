@@ -44,3 +44,22 @@ Push code không nạp gói nội dung RC1, không xóa lịch sử, không xu�
 ## Kiểm chứng trong lần sửa này
 
 Release unit tests dùng Docker/registry giả lập để kiểm tra tag, main/PR, stale SHA, checksum lỗi, partial publication và registry mismatch. Actionlint kiểm tra cả hai workflow. Chưa chạy push registry, CI online, rollout hoặc thao tác DB; kết quả production được xác nhận sau lần phát hành thực tế.
+
+## Kiểm tra lỗi CI và sửa dependency MinIO
+
+Mở GitHub → Actions → `VietSign CI - Build and Push` → lần chạy lỗi → job `verify` → bước màu đỏ. Hoặc dùng CLI (thay RUN_ID bằng ID lần chạy):
+
+```bash
+gh run view RUN_ID --repo fossbk/vietsign --log-failed
+gh run watch RUN_ID --repo fossbk/vietsign --exit-status
+```
+
+Lần chạy `46026968569` của commit `54eb331` dừng ở `Isolated test services`: Docker Hub trả `pull access denied` với `minio/minio:latest`. Chưa tới kiểm thử backend hay build/push image ứng dụng. Rerun nguyên cấu hình cũ không giải quyết dependency bị mất.
+
+MinIO Community hiện [phân phối mã nguồn](https://github.com/minio/minio). CI thay image tải sẵn bằng build riêng từ [release chính thức RELEASE.2025-10-15T17-29-55Z](https://github.com/minio/minio/releases/tag/RELEASE.2025-10-15T17-29-55Z), cố định commit `9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a` và digest image Go trong `scripts/release/minio/Dockerfile`. Go module checksum verification giữ mặc định; không dùng source `latest` hoặc image mirror bên thứ ba.
+
+Image này chỉ dùng cho fixture CI, không push lên registry và không thay thế MinIO local/production. Container chạy user 65532, chỉ mở cổng loopback 33130, dữ liệu và thư mục tạm nằm trên tmpfs. Backend/frontend tiếp tục dùng cơ chế build/publish hiện có.
+
+Nếu các bước sau thất bại, CI lưu log MySQL/MinIO tạm vào artifact `verification-<run-id>-<attempt>` trước khi dừng container. Không sửa secrets Docker Hub hoặc bỏ qua kiểm thử để xử lý lỗi tải image MinIO. Khi có commit sửa, push sẽ tạo lần CI mới; theo dõi lần mới đến khi cả `verify` và `images` hoàn tất.
+
+Ki?m ch?ng b?n s?a MinIO tr?n local: build source th?nh c?ng; health, t?o bucket, upload, presigned download, HTTP Range v? cleanup ??t; backend/schema tr?n checkout s?ch v?i MySQL/MinIO t?m ??t **170/170, 0 skip**. Actionlint ??t. Hai container th? ?? ???c d?ng; kh?ng thay ??i d?ch v? ho?c DB ?ng d?ng.

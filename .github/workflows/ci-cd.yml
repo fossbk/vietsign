@@ -38,10 +38,12 @@ jobs:
           npm ci --prefix frontend --ignore-scripts
       - name: Release guard unit tests
         run: node --test scripts/release/*.test.cjs
+      - name: Build disposable MinIO from pinned official source
+        run: docker build --platform linux/amd64 -t vietsign-ci-minio:source scripts/release/minio
       - name: Isolated test services (GitHub-hosted runner only)
         run: |
           docker run -d --rm --name curriculum-ci-mysql -p 127.0.0.1:33129:3306 -e MYSQL_ROOT_PASSWORD=g1-fixture-only --tmpfs /var/lib/mysql mysql:8.0
-          docker run -d --rm --name curriculum-ci-minio -p 127.0.0.1:33130:9000 -e MINIO_ROOT_USER=g1testadmin -e MINIO_ROOT_PASSWORD=g1-fixture-only --tmpfs /data minio/minio:latest server /data
+          docker run -d --rm --name curriculum-ci-minio -p 127.0.0.1:33130:9000 -e MINIO_ROOT_USER=g1testadmin -e MINIO_ROOT_PASSWORD=g1-fixture-only --tmpfs /data:uid=65532,gid=65532,mode=0700 --tmpfs /tmp:uid=65532,gid=65532,mode=0700 vietsign-ci-minio:source
           node scripts/release/wait-test-services.cjs
       - name: Backend and schema regressions (no skipped tests)
         shell: bash
@@ -63,6 +65,13 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:curriculum:g5c
+      - name: Collect disposable service diagnostics on failure
+        if: failure()
+        run: |
+          mkdir -p ci-results
+          for container in curriculum-ci-mysql curriculum-ci-minio; do
+            docker logs --tail 100 "$container" >> ci-results/services.log 2>&1 || true
+          done
       - name: Stop only this job's disposable services
         if: always()
         run: docker stop curriculum-ci-mysql curriculum-ci-minio || true
