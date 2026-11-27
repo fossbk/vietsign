@@ -1,4 +1,6 @@
-# Phát hành image theo F1/F5
+# Phát hành image tự động và tùy chọn F1/F5
+
+**Cập nhật 27/11/2026:** đã khôi phục luồng push `main` → kiểm thử → build/smoke → tự đẩy image lên Docker Hub. Các tag tương thích `latest`, phiên bản ứng dụng và SHA ngắn được cập nhật để nối lại đầu ra của pipeline cũ. Xem [hướng dẫn tự động và phạm vi commit](AUTOMATIC_IMAGE_PUBLICATION.md). Đây là thay đổi được yêu cầu sau F1/F5; không thay đổi code curriculum hoặc tự nạp dữ liệu RC1.
 
 Phạm vi: build, kiểm chứng và phát hành image. Không deploy, migration, nhập/xuất bản học liệu hoặc bật AI. Thay đổi này bổ sung sau mốc G5C `86056cc`; không sửa runtime curriculum, package version hay manifest Kubernetes. Audit tại [RELEASE_AUDIT_G1_G5C.md](RELEASE_AUDIT_G1_G5C.md) và [checklist theo đợt](RELEASE_CHECKLIST_G1_G5C.md) vẫn là điều kiện triển khai ứng dụng.
 
@@ -6,10 +8,10 @@ Phạm vi: build, kiểm chứng và phát hành image. Không deploy, migration
 
 | Workflow | Kích hoạt | Kết quả | Quyền |
 |---|---|---|---|
-| `VietSign CI` (`ci-cd.yml`) | Push/PR vào main, hoặc chạy thủ công | Tests, build và smoke image; artifact ứng viên chỉ cho main không phải PR | `contents: read`; không credentials registry, không push |
-| `Publish verified images` (`publish-images.yml`) | Chạy thủ công trên main, nhập CI run ID và SHA đầy đủ | Nạp đúng image đã kiểm thử; tag `sha-<40 ký tự>` và hồ sơ digest | `contents/actions: read`; credentials chỉ ở job dùng environment `image-release` |
+| `VietSign CI - Build and Push` (`ci-cd.yml`) | Push/PR vào main, hoặc chạy thủ công | Tests, build và smoke image; main hiện hành tự push tag tương thích và lưu digest; PR chỉ kiểm thử/build | `contents: read`; secrets Docker Hub chỉ dùng ở bước publication trên main |
+| `Publish verified images` (`publish-images.yml`) | Tùy chọn: chạy thủ công trên main, nhập CI run ID và SHA đầy đủ | Nạp đúng image đã kiểm thử; tag `sha-<40 ký tự>` và hồ sơ digest | `contents/actions: read`; credentials ở job dùng environment `image-release` |
 
-Không còn tự ghi `latest`, package version `1.1.70`/`1.1.86`, hoặc short-SHA tag. Publication không sửa tag cũ hay Kubernetes. Một lần push main chỉ tạo ứng viên cho HEAD của push, không tạo image riêng cho mọi commit trung gian.
+Luồng tự động ghi lại `latest`, package version hiện tại `1.1.70`/`1.1.86` và SHA ngắn. Luồng thủ công tùy chọn chỉ ghi tag `sha-<40 ký tự>`, không sửa tag tương thích hay Kubernetes. Một lần push main xử lý HEAD của push, không tạo image riêng cho mọi commit trung gian. Cả hai luồng đều không có bước rollout pod hoặc thay đổi DB.
 
 CI chặn publication nếu backend/schema tests có fail/skip/cancel/todo; kiểm lint curriculum, build webpack/typecheck và browser suite G1–G5C trước job images. MySQL/MinIO test chỉ được tạo trong runner GitHub-hosted, dữ liệu ở tmpfs và bị dừng cuối job; không lấy `.env` hay credentials ứng dụng. Browser/backend tests dùng fixture tổng hợp, không dùng workbook hoặc DB local của người phát triển.
 
@@ -19,9 +21,9 @@ Build hiện chỉ hỗ trợ `linux/amd64`, tắt provenance tự sinh để gi
 
 Docker context theo allowlist: không lấy `.env`, node_modules của máy, tests/outputs/backups và học liệu curriculum nháp local. Backend chỉ đóng gói `src` cùng dependencies production; frontend dùng source/public đã commit, loại `curriculum-media`, `curriculum-g2-fixtures` và preview local. Học liệu được duyệt sau này cần quy trình đóng gói riêng; không bỏ bộ lọc để đưa nháp lên image. Không coi allowlist là công cụ quét toàn bộ bí mật/nội dung cũ trong Git: vẫn phải review checkout được phát hành.
 
-## Cấu hình quản trị cần hoàn tất trước lần phát hành đầu
+## Cấu hình quản trị cho luồng SHA bất biến thủ công (tùy chọn)
 
-Các bước dưới đây chưa được thực hiện bởi commit này, phải được giao riêng trước khi sử dụng publication:
+Các bước dưới đây chưa được thực hiện bởi commit này, cần hoàn tất trước khi sử dụng `Publish verified images`. Chúng không phải điều kiện của luồng tự động tương thích; luồng tự động dùng secrets Docker Hub cấp repository như trước, không yêu cầu environment `image-release` hoặc biến xác nhận immutable tags:
 
 1. Tạo environment `image-release`; chỉ cho nhánh main, đặt người duyệt và ngăn tự duyệt/bypass theo khả năng gói GitHub. Đặt secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` tại environment, giới hạn quyền ghi vào hai repository cần dùng; rà soát/xóa credentials publication cũ cấp repository nếu không còn cần. YAML đặt tên environment không tự tạo các luật bảo vệ. Xem [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 2. Đặt environment variable `DOCKERHUB_NAMESPACE` đúng namespace sở hữu `vietsign-be` và `vietsign-fe` (không mặc định username chính là namespace).
@@ -31,7 +33,7 @@ Các bước dưới đây chưa được thực hiện bởi commit này, phả
 
 Preflight trong code và concurrency chỉ bảo vệ các lần chạy workflow này. Chúng không khóa tác nhân ghi registry bên ngoài; immutability tại registry mới ngăn cuộc đua ghi đè giữa bước kiểm tra và push.
 
-## Chọn và phát hành ứng viên
+## Chọn và phát hành ứng viên SHA bất biến thủ công
 
 1. Sau khi được phép push, chờ CI của commit dự định phát hành hoàn tất. Ghi SHA đầy đủ, run ID, run attempt và kết quả `verify`/`images`. PR run, fork, nhánh khác, job skipped, artifact hết hạn hoặc attempt cũ đều không hợp lệ.
 2. Review diff/code và phạm vi release. Artifact có tên `release-images-<SHA>-<run-id>-<attempt>`, gồm `backend.tar`, `frontend.tar`, `manifest.json`; lưu 14 ngày. Re-run CI cần **Re-run all jobs** để hai job và artifact cùng attempt; không ghép verify của attempt cũ với images mới.
