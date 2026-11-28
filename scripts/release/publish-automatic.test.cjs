@@ -71,6 +71,17 @@ test('manual run on main retains original build-and-push behavior', async t => {
   assert.equal((await publishAutomatic(dir, options)).status, 'complete');
 });
 
+test('automatic publication accepts containerd manifest IDs and records all tags', async t => {
+  const {dir, calls, options} = fixture(t);
+  const m = manifest(); for (const image of Object.values(m.images)) image.imageId = digest;
+  options.verify = async () => m;
+  const result = await publishAutomatic(dir, options);
+  assert.equal(result.status, 'complete');
+  assert.equal(calls.filter(args => args[0] === 'push').length, 6);
+  assert.equal(result.images.backend.tags.length, 3);
+  assert.equal(result.images.frontend.tags.at(-1).reference, 'owner/vietsign-fe@' + digest);
+});
+
 test('partial failure retains confirmed backend references and retry can finish', async t => {
   const {dir, calls, options} = fixture(t);
   options.run = args => {calls.push(args); if (args[0] === 'push' && args[1].includes('vietsign-fe:')) throw Error('network failed');};

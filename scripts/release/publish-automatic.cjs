@@ -52,8 +52,7 @@ async function publishAutomatic(dir, {
         run(['push', reference]);
         const confirmed = await lookup(item.repository, tag);
         assert.ok(confirmed, 'Published image missing from registry');
-        assert.equal(confirmed.imageId, item.image.imageId, 'Published image differs from tested image');
-        assert.match(confirmed.digest || '', /^sha256:[a-f0-9]{64}$/, 'Missing registry digest');
+        policy.remoteIdentity(confirmed, item.image.imageId);
         published.tags.push({tag: reference, digest: confirmed.digest, reference: `${item.repository}@${confirmed.digest}`});
         save();
       }

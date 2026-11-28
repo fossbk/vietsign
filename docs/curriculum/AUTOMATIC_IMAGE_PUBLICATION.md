@@ -63,3 +63,11 @@ Image này chỉ dùng cho fixture CI, không push lên registry và không thay
 Nếu các bước sau thất bại, CI lưu log MySQL/MinIO tạm vào artifact `verification-<run-id>-<attempt>` trước khi dừng container. Không sửa secrets Docker Hub hoặc bỏ qua kiểm thử để xử lý lỗi tải image MinIO. Khi có commit sửa, push sẽ tạo lần CI mới; theo dõi lần mới đến khi cả `verify` và `images` hoàn tất.
 
 Ki?m ch?ng b?n s?a MinIO tr?n local: build source th?nh c?ng; health, t?o bucket, upload, presigned download, HTTP Range v? cleanup ??t; backend/schema tr?n checkout s?ch v?i MySQL/MinIO t?m ??t **170/170, 0 skip**. Actionlint ??t. Hai container th? ?? ???c d?ng; kh?ng thay ??i d?ch v? ho?c DB ?ng d?ng.
+
+## ??i chi?u image ID gi?a Docker classic v? containerd ? 28/11/2026
+
+Run `46028901664` ?? qua to?n b? verify v? build/smoke image. Publication d?ng sau khi push tag backend `9f2d4a6`: inspect.Id tr?n runner l? manifest digest `16b492...`, trong khi registry tr? config digest `99e6e9...` ? tr??ng config.digest. Manifest digest th?c t? tr?n registry kh?p ch?nh x?c image ID ?? ki?m th?. C?c tag version/latest v?n gi? digest c? khi ??i chi?u sau l?i.
+
+Validator d?ng chung cho hai publisher ch?p nh?n image ID kh?p ch?nh x?c config digest (Docker classic) ho?c manifest digest (containerd), v?n t? ch?i digest sai ??nh d?ng ho?c kh?ng kh?p c? hai. Kh?ng b? qua checksum, revision, platform ho?c non-root checks. Registry response v?n ph?i l? manifest single-platform. Ki?m th? release **23/23 ??t**, g?m t?i hi?n containerd ? c? publisher t? ??ng v? th? c?ng; d? li?u c?a l?n CI l?i ???c ??i chi?u read-only.
+
+Tham kh?o c?u tr?c hai lo?i digest trong [Docker manifest](https://docs.docker.com/reference/cli/docker/manifest/) v? [th?o lu?n upstream v? image ID c?a containerd](https://github.com/moby/moby/discussions/53307).

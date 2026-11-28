@@ -37,6 +37,15 @@ test('image checks enforce revision, exact image bytes, platform and non-root us
   policy.imageIdentity(info(),sha,imageId);
   for(const mutate of [x=>x.Id=digest,x=>x.Architecture='arm64',x=>x.Config.Labels={},x=>x.Config.User='',x=>x.Config.User='root:node',x=>x.Config.User='0:1000']) {const x=info();mutate(x);assert.throws(()=>policy.imageIdentity(x,sha,imageId));}
 });
+
+test('registry identity supports classic config IDs and containerd manifest IDs, but rejects unrelated bytes', () => {
+  const remote = {digest, imageId};
+  assert.equal(policy.remoteIdentity(remote, imageId), 'reuse');
+  assert.equal(policy.remoteIdentity(remote, digest), 'reuse');
+  assert.throws(() => policy.remoteIdentity(remote, 'sha256:' + 'd'.repeat(64)), /different image bytes/);
+  assert.throws(() => policy.remoteIdentity({...remote, imageId: ''}, digest));
+  assert.throws(() => policy.remoteIdentity({...remote, digest: ''}, imageId));
+});
 test('both archive hashes are checked before any Docker load; exact tags are inspected after load', async t => {
   for(const [k,v] of Object.entries({RELEASE_SHA:sha,GITHUB_REPOSITORY:'owner/repo',SOURCE_RUN_ID:'123',SOURCE_RUN_ATTEMPT:'2'}))setEnv(t,k,v);
   const dir=temp(t),m=manifest(),commands=[];
@@ -85,6 +94,15 @@ test('fresh publication uses only full-SHA tags, then records both immutable dig
 test('identical existing SHA tags are reused without any write', async t => {
   const {dir,commands,options}=publisher(t); options.lookup=async()=>({digest,imageId});
   const result=await publish(dir,options); assert.equal(commands.length,0); assert.equal(result.images.frontend.reused,true);
+});
+
+test('manual publisher reuses matching manifest IDs from containerd without overwriting tags', async t => {
+  const {dir,commands,options}=publisher(t);
+  const m=manifest(); for (const item of Object.values(m.images)) item.imageId=digest;
+  options.verify=async()=>m; options.lookup=async()=>({digest,imageId});
+  const result=await publish(dir,options);
+  assert.equal(result.status,'complete'); assert.equal(commands.length,0);
+  assert.equal(result.images.backend.reference,'owner/vietsign-be@'+digest);
 });
 test('partial publication preserves backend record and retry only pushes missing frontend', async t => {
   const {dir,commands,options}=publisher(t),present=new Set();let fail=true;

@@ -55,8 +55,15 @@ function imageIdentity(info, expectedSha, expectedId) {
 }
 function remoteIdentity(remote, imageId) {
   if (remote === null) return 'absent';
+  assert.match(imageId || '', DIGEST);
   assert.match(remote.digest || '', DIGEST);
-  assert.equal(remote.imageId, imageId, 'SHA tag already exists with different image bytes; refusing overwrite');
+  assert.match(remote.imageId || '', DIGEST);
+  // Classic Docker reports the config digest as inspect.Id. The containerd
+  // image store can report the single-platform manifest digest instead.
+  // Both are content-addressed identities of the tested image; require an
+  // exact match to one, never accept an unrelated or malformed digest.
+  assert.ok(remote.imageId === imageId || remote.digest === imageId,
+    'SHA tag already exists with different image bytes; refusing overwrite');
   return 'reuse';
 }
 module.exports = {sha, id, namespace, tag, localImage, candidate, manifest, imageIdentity, remoteIdentity};
