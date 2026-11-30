@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test:e2e:web": "node scripts/e2e/run.cjs",
     "test": "echo \"Error: no test specified\" && exit 1",
     "prepare": "husky"
   },

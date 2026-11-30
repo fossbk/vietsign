@@ -96,28 +96,18 @@ async function createClassroom(data, userId) {
         [classroomId, teacherId],
       );
 
-      let classTeacherId;
-
       if (existing.length === 0) {
-        const [insertResult] = await db.query(
+        await db.query(
           "INSERT INTO class_teacher (class_room_id, user_id) VALUES (?, ?)",
           [classroomId, teacherId],
         );
-        classTeacherId = insertResult.insertId;
-      } else {
-        // Assuming the table has a primary key usually named class_teacher_id or similar
-        // If not found in existing object, we might need to query it specifically or assume 'id'
-        // For now, let's assume class_teacher_id based on user request "class_teacher_id in table class_teacher"
-        classTeacherId = existing[0].class_teacher_id || existing[0].id;
       }
 
-      // Update class_room with the relational ID
-      if (classTeacherId) {
-        await db.query(
-          "UPDATE class_room SET teacher_id = ? WHERE class_room_id = ?",
-          [classTeacherId, classroomId],
-        );
-      }
+      // teacher_id references user.user_id, not class_teacher.class_teacher_id.
+      await db.query(
+        "UPDATE class_room SET teacher_id = ? WHERE class_room_id = ?",
+        [teacherId, classroomId],
+      );
     }
 
     return {
@@ -359,7 +349,6 @@ async function updateClassroom(classroomId, data, userId) {
     }
 
     // Handle teacher update separately to ensure relation exists
-    let newClassTeacherId = null;
     if (teacherId !== undefined) {
       // Manage Relation Table
       // 1. Delete existing relation for this classroom
@@ -369,16 +358,15 @@ async function updateClassroom(classroomId, data, userId) {
 
       // 2. Insert new relation if teacherId is valid
       if (teacherId) {
-        const [insertResult] = await db.query(
+        await db.query(
           "INSERT INTO class_teacher (class_room_id, user_id) VALUES (?, ?)",
           [classroomId, teacherId],
         );
-        newClassTeacherId = insertResult.insertId;
       }
 
-      // Update the teacher_id field in class_room with the PK from class_teacher
+      // Keep the foreign key aligned with the assigned user.
       fields.push("teacher_id = ?");
-      params.push(newClassTeacherId); // null if teacherId was falsy (removed)
+      params.push(teacherId || null);
     }
 
     if (organizationId !== undefined) {
@@ -398,7 +386,8 @@ async function updateClassroom(classroomId, data, userId) {
       };
     }
 
-    fields.push("updated_at = NOW()");
+    fields.push("modified_date = NOW()", "modified_by = ?");
+    params.push(String(userId));
     updateQuery += fields.join(", ") + " WHERE class_room_id = ?";
     params.push(classroomId);
 
@@ -574,7 +563,9 @@ async function getClassroomStudents(classroomId, query) {
     const offset = (page - 1) * limit;
 
     const sqlQuery = `
-      SELECT u.* FROM user u
+      SELECT u.user_id, u.name, u.email, u.avatar_location, u.status,
+             cs.class_student_id AS enrollment_id, cs.created_date AS enrolled_at
+      FROM user u
       INNER JOIN class_student cs ON u.user_id = cs.user_id
       WHERE cs.class_room_id = ?
       LIMIT ? OFFSET ?

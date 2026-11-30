@@ -14,7 +14,7 @@ const {
 } = require("../controllers/classroom.controller");
 
 const { authRequired } = require("../../../middleware/auth.middleware");
-const checkOrgRole = require("../../../middleware/orgRole.middleware");
+const checkOrgRole = require("../../../middleware/classroomScope.middleware");
 
 // Create classroom (teacher/admin)
 router.post(

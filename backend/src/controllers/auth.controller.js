@@ -12,8 +12,9 @@ function signToken(payload){
 // POST /auth/register
  async function register(req, res) {
     try {
-        const {name , email, password, phone_number, code} = req.body;
-        const roleCode = code || "STUDENT";
+        const {name , email, password, phone_number} = req.body;
+        // Public sign-up must never assign a privileged role from client input.
+        const roleCode = "STUDENT";
         //1. Validate input
         if(!name || !email || !password){
             return res.status(400).json({message: "Name, email, and password are required"});
@@ -26,9 +27,6 @@ function signToken(payload){
         if(existingUser.length > 0){
             return res.status(409).json({message: "User already exists"});
         };
-        //3. Check role code
-
-
         //4. Insert new user into database
         const hashedPassword = await hashPassword(password);
         const [result] = await pool.query(

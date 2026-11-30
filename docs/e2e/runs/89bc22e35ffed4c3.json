@@ -1,0 +1,426 @@
+{
+  "runId": "89bc22e35ffed4c3",
+  "mode": "production",
+  "createdAt": "2026-11-30T08:47:03.329Z",
+  "commit": "b478dc816fa594a1d8fbe22fd7bbcfe1ef2238b0",
+  "sourceManifestSha256": "57f0a83ffd1edccab7dac2d4f02251cde8153db2ce71812d9ad5606e04b4b159",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "27763604a286aac670e0f6c0be5c9508e5de4daa495f86bf21876b0fd105d8de",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      }
+    ],
+    "scope": "Auth/organization/classroom baseline only; curriculum M1-M4 not seeded yet"
+  },
+  "counts": {
+    "passed": 35,
+    "failed": 2
+  },
+  "tests": [
+    {
+      "title": "ACL-01 @api guest cannot read a profile or create a classroom",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 30
+    },
+    {
+      "title": "AUTH-02 @api soft-deleted account cannot log in",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 11
+    },
+    {
+      "title": "AUTH-02 @api inactive account cannot obtain an authenticated profile",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 86
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 145
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant SUPER_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 124
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant TEACHER",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 119
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant CENTER_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 119
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant SCHOOL_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 127
+    },
+    {
+      "title": "ACL-01 @api profile update cannot elevate a student role",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 117
+    },
+    {
+      "title": "ACL-01 @api student cannot create a classroom",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 64
+    },
+    {
+      "title": "ACL-02 @api teacher cannot edit a classroom in another organization",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 65
+    },
+    {
+      "title": "AUTH-01 @ui admin: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 860
+    },
+    {
+      "title": "AUTH-01 @ui teacher: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 712
+    },
+    {
+      "title": "AUTH-01 @ui student: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 781
+    },
+    {
+      "title": "AUTH-02 @ui wrong password is rejected without a session",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 416
+    },
+    {
+      "title": "AUTH-03 @ui logout revokes the actual token and clears browser session",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 843
+    },
+    {
+      "title": "AUTH-05 @ui registration persists and can log in",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 834
+    },
+    {
+      "title": "AUTH-06 @ui forgot-password reaches an implemented backend flow",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 437
+    },
+    {
+      "title": "CLASS-01 @ui student sees the enrolled class after reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1076
+    },
+    {
+      "title": "CLASS-01 @ui teacher sees only assigned classes on the management list",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 612
+    },
+    {
+      "title": "CLASS-01 @ui teacher creates a class and it persists on reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1033
+    },
+    {
+      "title": "CLASS-02 @ui assigned teacher saves class details and the change survives reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2311
+    },
+    {
+      "title": "CLASS-03 @ui rejected class edit shows an error and retains the draft",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1357
+    },
+    {
+      "title": "ACL-03 @api assigned teacher can update a class without changing ownership",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 82
+    },
+    {
+      "title": "ACL-04 @api teacher cannot spoof the organization of another class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 86
+    },
+    {
+      "title": "ACL-04 @api schoolAdmin cannot spoof the organization of another class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 81
+    },
+    {
+      "title": "ACL-05 @api another teacher in the same school cannot edit an unassigned class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "ACL-06 @api assigned teacher cannot transfer organizationId",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 85
+    },
+    {
+      "title": "ACL-06 @api assigned teacher cannot transfer teacherId",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 83
+    },
+    {
+      "title": "ACL-07 @api teacher cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "ACL-07 @api schoolAdmin cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 70
+    },
+    {
+      "title": "ACL-07 @api unaffiliatedTeacher cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "ACL-08 @api teacher creation assigns the creator and stores the correct user foreign key",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 390
+    },
+    {
+      "title": "ACL-09 @api school admin can manage its hierarchy but cannot move a class outside it",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 136
+    },
+    {
+      "title": "ACL-10 @api global admin retains cross-organization classroom management",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 95
+    },
+    {
+      "title": "ACL-11 @api student roster access follows classroom assignment",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 219
+    },
+    {
+      "title": "ACL-12 @api missing and malformed classroom IDs do not authorize writes",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 80
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/89bc22e35ffed4c3/",
+  "limits": [
+    "Auth/classroom slice only",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

@@ -69,6 +69,8 @@ export function ClassManagementDetail() {
   const id = Number(params.id);
   const [classItem, setClassItem] = useState<ClassItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<ClassItem>>({});
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -211,17 +213,19 @@ export function ClassManagementDetail() {
   };
 
   const handleSave = async () => {
-    if (classItem && editForm) {
+    if (classItem && editForm && !isSaving) {
+      setIsSaving(true);
+      setSaveError(null);
       try {
-        // Optimistic update
+        await updateClass(classItem.id, editForm);
         const updatedItem = { ...classItem, ...editForm } as ClassItem;
         setClassItem(updatedItem);
         setIsEditing(false);
-
-        await updateClass(classItem.id, editForm);
       } catch (error) {
         console.error("Failed to update class", error);
-        // Revert or show error
+        setSaveError("Không thể lưu thay đổi. Vui lòng kiểm tra quyền truy cập và thử lại.");
+      } finally {
+        setIsSaving(false);
       }
     }
   };
@@ -814,14 +818,21 @@ export function ClassManagementDetail() {
         </div>
 
         {/* Footer Actions */}
+        {saveError && (
+          <p role="alert" className="px-8 py-3 text-red-700">
+            {saveError}
+          </p>
+        )}
         <div className="px-8 py-6 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3">
           {isEditing ? (
             <>
               <button
                 onClick={() => {
                   setIsEditing(false);
+                  setSaveError(null);
                   setEditForm({ ...classItem });
                 }}
+                disabled={isSaving}
                 className="px-6 py-2.5 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition-colors font-medium flex items-center gap-2"
               >
                 <X size={18} />
@@ -829,6 +840,7 @@ export function ClassManagementDetail() {
               </button>
               <button
                 onClick={handleSave}
+                disabled={isSaving}
                 className="px-6 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors font-medium flex items-center gap-2"
               >
                 <Save size={18} />
@@ -838,7 +850,10 @@ export function ClassManagementDetail() {
           ) : (
             <>
               <button
-                onClick={() => setIsEditing(true)}
+                onClick={() => {
+                  setSaveError(null);
+                  setIsEditing(true);
+                }}
                 className="px-6 py-2.5 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition-colors font-medium flex items-center gap-2"
               >
                 <Edit size={18} />
