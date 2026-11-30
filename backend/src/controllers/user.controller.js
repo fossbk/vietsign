@@ -66,8 +66,6 @@ async function updateProfile(req, res) {
       address,
       avatar_location,
       birth_day,
-      code,
-      school_id,
     } = req.body;
 
     await db.query(`UPDATE user
@@ -79,7 +77,6 @@ async function updateProfile(req, res) {
                 address = COALESCE(?, address),
                 avatar_location = COALESCE(?, avatar_location),
                 birth_day = COALESCE(?, birth_day),
-                code = COALESCE(?, code),
                 modified_by = ?,
                 modified_date = NOW()
             WHERE user_id = ? AND is_deleted = 0`,
@@ -91,14 +88,13 @@ async function updateProfile(req, res) {
         address || null,
         avatar_location || null,
         birth_day || null,
-        code || null,
         req.user?.email || "anonymousUser",
         userId,
       ]
     );
     return res.json({
       message: "Profile updated successfully: ",
-      updatedProfile: req.body,
+      updatedProfile: { name, email, phone_number, gender, address, avatar_location, birth_day },
     });
   } catch (error) {
     console.error("Error updating user profile:", error);

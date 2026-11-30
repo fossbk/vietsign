@@ -52,7 +52,9 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-g2-check/types/**/*.ts",
+    ".next-g2-check/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

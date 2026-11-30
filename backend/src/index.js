@@ -128,5 +128,7 @@ app.listen(PORT, async () => {
     console.error("DATABASE INITIALIZATION ERROR:", err);
   }
 
-  startCurriculumAiWorker();
+  if (process.env.CURRICULUM_AI_WORKER_ENABLED !== "false") {
+    startCurriculumAiWorker();
+  }
 });
