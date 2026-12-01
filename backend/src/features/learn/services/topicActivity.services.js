@@ -1,3 +1,4 @@
+const access = require("../../teaching-management/services/teachingAccess.service");
 const db = require("../../../db");
 
 let schemaPromise;
@@ -55,6 +56,7 @@ function jsonValue(value) {
 }
 
 async function recordQuizAttempt(userId, topicId, payload = {}) {
+  await access.assertTopic(await access.actorFor(userId), topicId);
   await ensureTopicActivitySchema();
   const totalQuestions = Math.max(0, Number(payload.totalQuestions) || 0);
   const correctAnswers = Math.min(
@@ -81,6 +83,7 @@ async function recordQuizAttempt(userId, topicId, payload = {}) {
 }
 
 async function recordGameAttempt(userId, topicId, payload = {}) {
+  await access.assertTopic(await access.actorFor(userId), topicId);
   await ensureTopicActivitySchema();
   const totalPairs = Math.max(0, Number(payload.totalPairs) || 0);
   const matchedPairs = Math.min(

@@ -30,12 +30,13 @@ test('ACL-03 @api assigned teacher can update a class without changing ownership
 for (const key of ['teacher', 'schoolAdmin']) {
   test(`ACL-04 @api ${key} cannot spoof the organization of another class`, async ({ request }) => {
     const auth = await headers(request, key);
-    const before = await read(request, fixture.classes.B, auth);
+    const admin = await headers(request, 'admin');
+    const before = await read(request, fixture.classes.B, admin);
     const response = await request.put(`${base}/${fixture.classes.B}?organization_id=${fixture.organizations.A}`, {
       headers: auth, data: { organizationId: fixture.organizations.A, organization_id: fixture.organizations.A, description: 'forbidden' },
     });
     expect(response.status()).toBe(403);
-    expect(await read(request, fixture.classes.B, auth)).toEqual(before);
+    expect(await read(request, fixture.classes.B, admin)).toEqual(before);
   });
 }
 

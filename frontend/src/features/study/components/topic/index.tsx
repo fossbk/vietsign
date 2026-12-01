@@ -35,6 +35,9 @@ export function TopicLearning() {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
+      setTopic(null);
+      setVocabularies([]);
+      setLearnedIds([]);
       try {
         const [topicResponse, progressResponse] = await Promise.all([
           LearnModel.getTopicWithVocabularies(topicId),

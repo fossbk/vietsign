@@ -57,7 +57,7 @@ const createTopic = async (req, res) => {
     }
 
     console.error("Create topic error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error creating topic",
@@ -138,7 +138,7 @@ const getTopicVocabularies = async (req, res) => {
         message: "ID chủ đề không hợp lệ",
       });
     }
-    const data = await topicService.getTopicVocabularies(topicId);
+    const data = await topicService.getTopicVocabularies(topicId, req.user.user_id);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return sendTopicError(res, error, "Không thể tải từ vựng của chủ đề");
@@ -189,6 +189,7 @@ const getTopics = async (req, res) => {
       classroomId,
       creatorId,
       isCommon,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -201,7 +202,7 @@ const getTopics = async (req, res) => {
     });
   } catch (error) {
     console.error("Get topics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving topics",
@@ -222,7 +223,7 @@ const getTopicById = async (req, res) => {
       });
     }
 
-    const topic = await topicService.getTopicById(topicId);
+    const topic = await topicService.getTopicById(topicId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -239,7 +240,7 @@ const getTopicById = async (req, res) => {
     }
 
     console.error("Get topic error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving topic",
@@ -279,7 +280,7 @@ const getTopicsByClassroom = async (req, res) => {
     });
   } catch (error) {
     console.error("Get topics by classroom error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving topics",
@@ -306,6 +307,7 @@ const getTopicsByCreator = async (req, res) => {
       creatorId,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -318,7 +320,7 @@ const getTopicsByCreator = async (req, res) => {
     });
   } catch (error) {
     console.error("Get topics by creator error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving topics",
@@ -341,7 +343,7 @@ const searchTopicsByName = async (req, res) => {
       });
     }
 
-    const result = await topicService.searchTopicsByName(name, limit, offset);
+    const result = await topicService.searchTopicsByName(name, limit, offset, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -353,7 +355,7 @@ const searchTopicsByName = async (req, res) => {
     });
   } catch (error) {
     console.error("Search topics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error searching topics",
@@ -412,7 +414,7 @@ const updateTopic = async (req, res) => {
     }
 
     console.error("Update topic error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error updating topic",
@@ -450,7 +452,7 @@ const deleteTopic = async (req, res) => {
     }
 
     console.error("Delete topic error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error deleting topic",
@@ -480,7 +482,7 @@ const deleteTopicsByClassroom = async (req, res) => {
     });
   } catch (error) {
     console.error("Delete topics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error deleting topics",
@@ -495,7 +497,7 @@ const getTopicStatistics = async (req, res) => {
       ? parseInt(req.query.classroom_id)
       : null;
 
-    const stats = await topicService.getTopicStatistics(classroomId);
+    const stats = await topicService.getTopicStatistics(classroomId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -504,7 +506,7 @@ const getTopicStatistics = async (req, res) => {
     });
   } catch (error) {
     console.error("Get topic statistics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving topic statistics",
@@ -519,7 +521,11 @@ const getTopicStudentStatistics = async (req, res) => {
     if (!classroomId || !topicId) {
       return res.status(400).json({ success: false, message: "ID lớp hoặc chủ đề không hợp lệ" });
     }
-    await topicService.assertCanViewClassroom(req.user.user_id, classroomId);
+    await topicService.assertCanManageClassroom(req.user.user_id, classroomId);
+    const assigned = await topicService.getTopicsByClassroom(classroomId, 10000, 0, req.user.user_id);
+    if (!assigned.data.some(topic => Number(topic.id) === topicId)) {
+      throw { status: 403, message: "Topic is not assigned to this classroom" };
+    }
     const data = await topicActivityService.getTopicStudentStatistics(topicId, classroomId);
     return res.status(200).json({ success: true, data, total: data.length, message: "Đã lấy thống kê chủ đề" });
   } catch (error) {

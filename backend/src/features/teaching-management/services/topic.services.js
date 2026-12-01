@@ -1,33 +1,10 @@
 const db = require("../../../db");
+const access = require("./teachingAccess.service");
 
-let classroomTopicSchemaPromise;
 let topicVocabularySchemaPromise;
 
 async function ensureClassroomTopicSchema() {
-  if (!classroomTopicSchemaPromise) {
-    classroomTopicSchemaPromise = (async () => {
-      await db.execute(`
-        CREATE TABLE IF NOT EXISTS classroom_topic (
-          classroom_topic_id BIGINT NOT NULL AUTO_INCREMENT,
-          classroom_id BIGINT NOT NULL,
-          topic_id BIGINT NOT NULL,
-          assigned_by BIGINT DEFAULT NULL,
-          assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          is_active TINYINT(1) NOT NULL DEFAULT 1,
-          PRIMARY KEY (classroom_topic_id),
-          UNIQUE KEY uq_classroom_topic (classroom_id, topic_id),
-          KEY idx_classroom_topic_topic (topic_id),
-          KEY idx_classroom_topic_assigned_by (assigned_by)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-
-    })().catch((error) => {
-      classroomTopicSchemaPromise = null;
-      throw error;
-    });
-  }
-
-  return classroomTopicSchemaPromise;
+  return access.ensureClassroomTopicSchema();
 }
 
 async function ensureTopicVocabularySchema() {
@@ -63,83 +40,20 @@ async function ensureTopicVocabularySchema() {
 }
 
 async function isGlobalAdmin(userId) {
-  const [rows] = await db.execute(
-    "SELECT code FROM `user` WHERE user_id = ? LIMIT 1",
-    [userId],
-  );
-  return ["ADMIN", "SUPER_ADMIN", "TEST"].includes(rows[0]?.code);
+  return (await access.actorFor(userId)).global;
 }
 
 async function assertCanManageClassroom(userId, classroomId) {
-  if (await isGlobalAdmin(userId)) return;
-
-  const [rows] = await db.execute(
-    `SELECT 1
-     FROM class_room c
-     LEFT JOIN class_teacher ct ON ct.class_room_id = c.class_room_id
-     LEFT JOIN organization_manager om
-       ON om.organization_id = c.organization_id AND om.user_id = ?
-     WHERE c.class_room_id = ?
-       AND (
-         ct.user_id = ? OR
-         om.role_in_org IN ('CENTER_ADMIN', 'SCHOOL_ADMIN', 'FACILITY_MANAGER')
-       )
-     LIMIT 1`,
-    [userId, classroomId, userId],
-  );
-
-  if (rows.length === 0) {
-    throw { status: 403, message: "Bạn không phụ trách lớp học này" };
-  }
+  return access.assertClassroom(await access.actorFor(userId), classroomId, true);
 }
 
 async function assertCanViewClassroom(userId, classroomId) {
-  if (await isGlobalAdmin(userId)) return;
-
-  const [rows] = await db.execute(
-    `SELECT 1
-     FROM class_room c
-     LEFT JOIN class_teacher ct ON ct.class_room_id = c.class_room_id
-     LEFT JOIN class_student cs ON cs.class_room_id = c.class_room_id
-     LEFT JOIN organization_manager om
-       ON om.organization_id = c.organization_id AND om.user_id = ?
-     WHERE c.class_room_id = ?
-       AND (
-         ct.user_id = ? OR
-         cs.user_id = ? OR
-         om.role_in_org IN ('CENTER_ADMIN', 'SCHOOL_ADMIN', 'FACILITY_MANAGER')
-       )
-     LIMIT 1`,
-    [userId, classroomId, userId, userId],
-  );
-
-  if (rows.length === 0) {
-    throw { status: 403, message: "Bạn không thuộc lớp học này" };
-  }
+  return access.assertClassroom(await access.actorFor(userId), classroomId);
 }
 
 async function assertCanManageTopic(userId, topicId) {
-  if (await isGlobalAdmin(userId)) return;
-
-  const [rows] = await db.execute(
-    `SELECT 1
-     FROM topic t
-     LEFT JOIN \`user\` u ON u.user_id = ?
-     WHERE t.topic_id = ?
-       AND (t.created_id = ? OR (t.created_id IS NULL AND t.created_by = u.email))
-     LIMIT 1`,
-    [userId, topicId, userId],
-  );
-
-  if (rows.length === 0) {
-    throw { status: 403, message: "Bạn không có quyền quản lý chủ đề này" };
-  }
+  return access.assertTopic(await access.actorFor(userId), topicId, true);
 }
-
-/**
- * Service layer for topic management.
- * Aligned with verified database schema: topic table (topic_id, content, class_room_id, etc.)
- */
 
 async function createTopic(
   name,
@@ -188,52 +102,33 @@ async function createTopic(
   }
 }
 
-async function getTopics(limit, offset, classroomId, creatorId, isCommon) {
-  try {
-    let whereClause = " WHERE 1=1";
-    const params = [];
-
-    if (classroomId) {
-      whereClause += " AND class_room_id = ?";
-      params.push(classroomId);
-    }
-
-    if (creatorId) {
-      whereClause += " AND created_id = ?";
-      params.push(creatorId);
-    }
-
-    if (isCommon !== null && isCommon !== undefined) {
-      whereClause += " AND is_private = ?";
-      params.push(isCommon ? 0 : 1);
-    }
-
-    const countQuery = "SELECT COUNT(*) as count FROM topic" + whereClause;
-
-    const [countResults] = await db.execute(countQuery, params);
-    const total = countResults[0].count;
-
-    const query = `SELECT topic_id as id, content as name, class_room_id as classroom_id, image_location, description, is_private 
-                   FROM topic ${whereClause} LIMIT ${parseInt(limit)} OFFSET ${parseInt(offset)}`;
-
-    const [data] = await db.execute(query, params);
-
-    return {
-      data,
-      total,
-      limit,
-      offset,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching topics",
-    };
+async function getTopics(limit, offset, classroomId, creatorId, isCommon, viewerId, searchName) {
+  await Promise.all([ensureClassroomTopicSchema(), ensureTopicVocabularySchema()]);
+  const actor = await access.actorFor(viewerId);
+  if (classroomId) await access.assertClassroom(actor, classroomId);
+  const scope = access.topicScope(actor);
+  let where = ' WHERE ' + scope.sql;
+  const params = [...scope.params];
+  if (classroomId) {
+    where += ' AND (t.class_room_id = ? OR EXISTS (SELECT 1 FROM classroom_topic ct WHERE ct.topic_id = t.topic_id AND ct.classroom_id = ? AND ct.is_active = 1))';
+    params.push(classroomId, classroomId);
   }
+  if (creatorId) { where += ' AND t.created_id = ?'; params.push(creatorId); }
+  if (isCommon !== null && isCommon !== undefined) { where += ' AND t.is_private = ?'; params.push(isCommon ? 0 : 1); }
+  if (searchName) { where += ' AND t.content LIKE ?'; params.push('%' + searchName + '%'); }
+  limit = Math.min(10000, Math.max(1, Number.parseInt(limit) || 20));
+  offset = Math.max(0, Number.parseInt(offset) || 0);
+  const [[count]] = await db.query('SELECT COUNT(*) AS total FROM topic t' + where, params);
+  const [data] = await db.query(`SELECT t.topic_id AS id, t.content AS name, t.class_room_id AS classroom_id,
+    t.image_location, t.description, t.created_id AS creator_id, t.is_private+0 AS is_private,
+    (SELECT COUNT(*) FROM topic_vocabulary tv JOIN vocabulary v ON v.vocabulary_id = tv.vocabulary_id WHERE tv.topic_id = t.topic_id AND v.status = 'APPROVED') AS vocabulary_count
+    FROM topic t ${where} ORDER BY t.topic_id LIMIT ? OFFSET ?`, [...params, limit, offset]);
+  return { data, total: count.total, limit, offset };
 }
 
-async function getTopicById(topicId) {
+async function getTopicById(topicId, viewerId) {
   try {
+    await access.assertTopic(await access.actorFor(viewerId), topicId);
     if (!topicId) {
       throw {
         status: 400,
@@ -262,58 +157,7 @@ async function getTopicById(topicId) {
 }
 
 async function getTopicsByClassroom(classroomId, limit, offset, viewerId) {
-  try {
-    await Promise.all([
-      ensureClassroomTopicSchema(),
-      ensureTopicVocabularySchema(),
-    ]);
-    if (!classroomId) {
-      throw {
-        status: 400,
-        message: "Classroom ID is required",
-      };
-    }
-
-    if (viewerId) {
-      await assertCanViewClassroom(viewerId, classroomId);
-    }
-
-    const countQuery = `
-      SELECT COUNT(DISTINCT t.topic_id) as count
-      FROM topic t
-      INNER JOIN classroom_topic ct ON ct.topic_id = t.topic_id
-      WHERE ct.classroom_id = ? AND ct.is_active = 1 AND COALESCE(t.is_active, 1) = 1
-    `;
-    const [countResults] = await db.execute(countQuery, [classroomId]);
-    const total = countResults[0].count;
-
-    const query = `
-      SELECT t.topic_id as id, t.content as name, ct.classroom_id,
-             t.description, t.image_location, t.created_id as creator_id,
-             (SELECT COUNT(*)
-              FROM topic_vocabulary tv
-              INNER JOIN vocabulary v ON v.vocabulary_id = tv.vocabulary_id
-              WHERE tv.topic_id = t.topic_id AND v.status = 'APPROVED') as vocabulary_count
-      FROM topic t
-      INNER JOIN classroom_topic ct ON ct.topic_id = t.topic_id
-      WHERE ct.classroom_id = ? AND ct.is_active = 1 AND COALESCE(t.is_active, 1) = 1
-      ORDER BY ct.assigned_at DESC, t.topic_id DESC
-      LIMIT ${parseInt(limit)} OFFSET ${parseInt(offset)}
-    `;
-    const [data] = await db.execute(query, [classroomId]);
-
-    return {
-      data,
-      total,
-      limit,
-      offset,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching topics by classroom",
-    };
-  }
+  return getTopics(limit, offset, classroomId, null, null, viewerId);
 }
 
 async function getTopicsByOwner(userId, limit = 1000, offset = 0) {
@@ -362,66 +206,69 @@ async function getTopicsByOwner(userId, limit = 1000, offset = 0) {
 }
 
 async function getAvailableTopicsForClassroom(userId, classroomId) {
-  try {
-    await ensureClassroomTopicSchema();
-    await assertCanManageClassroom(userId, classroomId);
-    const owned = await getTopicsByOwner(userId, 10000, 0);
-    const [assignedRows] = await db.execute(
-      "SELECT topic_id FROM classroom_topic WHERE classroom_id = ? AND is_active = 1",
-      [classroomId],
-    );
-    const assignedIds = new Set(assignedRows.map((row) => Number(row.topic_id)));
-    return owned.data.filter((topic) => !assignedIds.has(Number(topic.id)));
-  } catch (err) {
-    throw { status: err.status || 500, message: err.message || "Error fetching available topics" };
-  }
+  await assertCanManageClassroom(userId, classroomId);
+  const actor = await access.actorFor(userId);
+  const topics = await getTopics(10000, 0, null, null, null, userId);
+  const [assigned] = await db.query('SELECT topic_id FROM classroom_topic WHERE classroom_id = ? AND is_active = 1', [classroomId]);
+  const ids = new Set(assigned.map(row => Number(row.topic_id)));
+  const owned = new Set((await getTopicsByOwner(userId)).data.map(row => Number(row.id)));
+  return topics.data.filter(topic => !ids.has(Number(topic.id)) && (actor.global || owned.has(Number(topic.id)) || Number(topic.is_private) === 0));
 }
 
 async function assignTopicsToClassroom(userId, classroomId, topicIds) {
-  try {
-    await ensureClassroomTopicSchema();
-    await assertCanManageClassroom(userId, classroomId);
-
-    const uniqueTopicIds = [...new Set((topicIds || []).map(Number).filter(Boolean))];
-    if (uniqueTopicIds.length === 0) {
-      throw { status: 400, message: "Vui lòng chọn ít nhất một chủ đề" };
-    }
-
-    for (const topicId of uniqueTopicIds) {
-      await assertCanManageTopic(userId, topicId);
-      await db.execute(
-        `INSERT INTO classroom_topic (classroom_id, topic_id, assigned_by, is_active)
-         VALUES (?, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE assigned_by = VALUES(assigned_by), assigned_at = NOW(), is_active = 1`,
-        [classroomId, topicId, userId],
-      );
-    }
-
-    return getTopicsByClassroom(classroomId, 10000, 0);
-  } catch (err) {
-    throw { status: err.status || 500, message: err.message || "Error assigning topics" };
+  await ensureClassroomTopicSchema();
+  const actor = await access.actorFor(userId);
+  await access.assertClassroom(actor, classroomId, true);
+  if (!Array.isArray(topicIds) || !topicIds.length || topicIds.length > 500) throw { status: 400, message: 'Select 1 to 500 topics' };
+  const ids = [...new Set(topicIds.map(access.resourceId))];
+  for (const id of ids) {
+    await access.assertTopic(actor, id);
+    const [[topic]] = await db.query('SELECT is_private+0 AS private FROM topic WHERE topic_id = ?', [id]);
+    if (topic.private) await access.assertTopic(actor, id, true);
   }
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const id of ids) await connection.query(`INSERT INTO classroom_topic (classroom_id,topic_id,assigned_by,is_active)
+      VALUES (?,?,?,1) ON DUPLICATE KEY UPDATE assigned_by=VALUES(assigned_by),assigned_at=NOW(),is_active=1`, [classroomId,id,userId]);
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+  return getTopicsByClassroom(classroomId, 10000, 0, userId);
 }
 
 async function removeTopicFromClassroom(userId, classroomId, topicId) {
+  let connection;
   try {
     await ensureClassroomTopicSchema();
     await assertCanManageClassroom(userId, classroomId);
-    const [result] = await db.execute(
+    topicId = access.resourceId(topicId);
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    const [result] = await connection.execute(
       "DELETE FROM classroom_topic WHERE classroom_id = ? AND topic_id = ?",
       [classroomId, topicId],
     );
-    if (result.affectedRows === 0) {
+    const [legacy] = await connection.execute(
+      "UPDATE topic SET class_room_id = NULL WHERE topic_id = ? AND class_room_id = ?",
+      [topicId, classroomId],
+    );
+    if (result.affectedRows + legacy.affectedRows === 0) {
       throw { status: 404, message: "Chủ đề chưa được gán vào lớp này" };
     }
+    await connection.commit();
     return { classroom_id: classroomId, topic_id: topicId };
   } catch (err) {
+    if (connection) await connection.rollback();
     throw { status: err.status || 500, message: err.message || "Error removing topic" };
+  } finally {
+    if (connection) connection.release();
   }
 }
 
-async function getTopicVocabularies(topicId) {
+async function getTopicVocabularies(topicId, viewerId) {
   try {
+    await access.assertTopic(await access.actorFor(viewerId), topicId);
     await ensureTopicVocabularySchema();
     const [rows] = await db.execute(
       `SELECT v.vocabulary_id as id, v.content as word,
@@ -457,7 +304,20 @@ async function replaceTopicVocabularies(userId, topicId, vocabularyIds) {
     await ensureTopicVocabularySchema();
     await assertCanManageTopic(userId, topicId);
 
-    const ids = [...new Set((vocabularyIds || []).map(Number).filter(Boolean))];
+    if (!Array.isArray(vocabularyIds) || vocabularyIds.length > 1000) {
+      throw { status: 400, message: "Invalid vocabulary list" };
+    }
+    const ids = [...new Set(vocabularyIds.map(access.resourceId))];
+    const actor = await access.actorFor(userId);
+    if (ids.length && !actor.global) {
+      const scope = access.topicScope(actor, 'access_topic');
+      const [allowed] = await db.query(`SELECT v.vocabulary_id FROM vocabulary v
+        WHERE v.vocabulary_id IN (${ids.map(() => '?').join(',')}) AND (
+          v.created_id = ? OR (v.is_private = 0 AND v.topic_id IS NULL) OR EXISTS (
+            SELECT 1 FROM topic_vocabulary tv JOIN topic access_topic ON access_topic.topic_id = tv.topic_id
+            WHERE tv.vocabulary_id = v.vocabulary_id AND ${scope.sql}))`, [...ids, actor.id, ...scope.params]);
+      if (allowed.length !== ids.length) throw { status: 403, message: "Vocabulary is not accessible" };
+    }
     connection = await db.getConnection();
     await connection.beginTransaction();
 
@@ -491,7 +351,7 @@ async function replaceTopicVocabularies(userId, topicId, vocabularyIds) {
     }
 
     await connection.commit();
-    return getTopicVocabularies(topicId);
+    return getTopicVocabularies(topicId, userId);
   } catch (err) {
     if (connection) await connection.rollback();
     throw {
@@ -503,69 +363,12 @@ async function replaceTopicVocabularies(userId, topicId, vocabularyIds) {
   }
 }
 
-async function getTopicsByCreator(creatorId, limit, offset) {
-  try {
-    if (!creatorId) {
-      throw {
-        status: 400,
-        message: "Creator ID is required",
-      };
-    }
-
-    const countQuery =
-      "SELECT COUNT(*) as count FROM topic WHERE created_id = ?";
-    const [countResults] = await db.execute(countQuery, [creatorId]);
-    const total = countResults[0].count;
-
-    const query = `SELECT topic_id as id, content as name, class_room_id as classroom_id, description, image_location 
-                   FROM topic WHERE created_id = ? LIMIT ${parseInt(limit)} OFFSET ${parseInt(offset)}`;
-    const [data] = await db.execute(query, [creatorId]);
-
-    return {
-      data,
-      total,
-      limit,
-      offset,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching topics by creator",
-    };
-  }
+async function getTopicsByCreator(creatorId, limit, offset, viewerId) {
+  return getTopics(limit, offset, null, creatorId, null, viewerId);
 }
 
-async function searchTopicsByName(name, limit, offset) {
-  try {
-    if (!name) {
-      throw {
-        status: 400,
-        message: "Search name is required",
-      };
-    }
-
-    const searchTerm = `%${name}%`;
-    const countQuery =
-      "SELECT COUNT(*) as count FROM topic WHERE content LIKE ?";
-    const [countResults] = await db.execute(countQuery, [searchTerm]);
-    const total = countResults[0].count;
-
-    const query = `SELECT topic_id as id, content as name, class_room_id as classroom_id, description, image_location 
-                   FROM topic WHERE content LIKE ? LIMIT ${parseInt(limit)} OFFSET ${parseInt(offset)}`;
-    const [data] = await db.execute(query, [searchTerm]);
-
-    return {
-      data,
-      total,
-      limit,
-      offset,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error searching topics",
-    };
-  }
+async function searchTopicsByName(name, limit, offset, viewerId) {
+  return getTopics(limit, offset, null, null, null, viewerId, name);
 }
 
 async function updateTopic(topicId, updates, userId) {
@@ -705,27 +508,13 @@ async function deleteTopicsByClassroom(classroomId) {
   }
 }
 
-async function getTopicStatistics(classroomId) {
-  try {
-    let query = "SELECT COUNT(*) as total FROM topic WHERE 1=1";
-    const params = [];
-
-    if (classroomId) {
-      query += " AND class_room_id = ?";
-      params.push(classroomId);
-    }
-
-    const [statsResults] = await db.execute(query, params);
-    return statsResults[0] || { total: 0 };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching topic statistics",
-    };
-  }
+async function getTopicStatistics(classroomId, viewerId) {
+  const result = await getTopics(1, 0, classroomId, null, null, viewerId);
+  return { total: result.total };
 }
 
 module.exports = {
+  assertCanManageClassroom,
   assertCanViewClassroom,
   ensureTopicVocabularySchema,
   createTopic,

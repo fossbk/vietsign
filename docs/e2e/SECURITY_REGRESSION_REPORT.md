@@ -47,6 +47,8 @@ Các báo cáo máy đọc nằm trong [runs](runs/). Container của các lư�
 
 ## Còn mở
 
+Đây là trạng thái tại đợt auth/lớp. Các mục 3–4 về quyền đọc lớp và mã lỗi chủ đề đã được xử lý trong [đợt học tập tiếp theo](LEARNING_ACCESS_REPORT.md); quyền người dùng và đề thi vẫn cần kiểm thử riêng.
+
 1. **Quên mật khẩu:** form gọi `/auth/forgot-password` nhưng backend chưa có handler, trả 404. Cần triển khai luồng token hết hạn/dùng một lần và gửi email thống nhất với cơ chế tài khoản MySQL; trang reset hiện dùng Supabase. Chưa kiểm chứng gửi mail.
 2. **Tài khoản inactive:** vẫn đăng nhập và dùng profile được. Test đang kỳ vọng chặn; đã hỏi người dùng chính sách và chưa có câu trả lời. Không tự thay đổi quy định này.
 3. **Phạm vi kế tiếp:** quyền đọc danh sách/chi tiết lớp hiện chỉ yêu cầu đăng nhập; chưa đưa ra kết luận rằng việc lọc trên UI bảo vệ API. Các route người dùng, bài học và đề thi còn dùng middleware phân quyền cũ cần kiểm thử và xử lý riêng.

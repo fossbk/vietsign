@@ -28,7 +28,7 @@ const config = {
   dbPassword: crypto.randomBytes(24).toString('hex'),
   jwtSecret: crypto.randomBytes(32).toString('hex'),
   storagePassword: crypto.randomBytes(24).toString('hex'),
-  users: {}, organizations: {}, classes: {},
+  users: {}, organizations: {}, classes: {}, topics: {}, lessons: {}, vocabularies: {},
 };
 const configFile = path.join(directory, 'fixture.json');
 const reportDir = path.join(root, 'frontend/test-results/web', runId);
@@ -100,9 +100,11 @@ async function seed() {
     await db.query('SET FOREIGN_KEY_CHECKS=1');
     const authMigration = 'database/migrations/20260904_add_auth_revoked_token.sql';
     await db.query(fs.readFileSync(path.join(root, authMigration), 'utf8'));
+    const learningSchema = 'scripts/e2e/fixtures/learning.sql';
+    await db.query(fs.readFileSync(path.join(root, learningSchema), 'utf8'));
     config.schema = { source, sha256: sha(raw), tables: tables.map(t => t[1]),
-      migrations: [{ path: authMigration, sha256: sha(fs.readFileSync(path.join(root, authMigration))) }],
-      scope: 'Auth/organization/classroom baseline only; curriculum M1-M4 not seeded yet' };
+      migrations: [authMigration, learningSchema].map(file => ({ path: file, sha256: sha(fs.readFileSync(path.join(root, file))) })),
+      scope: 'Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded' };
     for (const role of ['ADMIN', 'SUPER_ADMIN', 'TEACHER', 'STUDENT', 'CENTER_ADMIN', 'SCHOOL_ADMIN', 'USER']) {
       await db.execute('INSERT INTO role (code,name,description) VALUES (?,?,?)', [role, role, 'E2E fixture']);
     }
@@ -121,6 +123,7 @@ async function seed() {
       ['logoutUser', 'TEACHER', 'A', 0, 'active'], ['profileProbe', 'STUDENT', 'A', 0, 'active'],
       ['schoolAdmin', 'SCHOOL_ADMIN', 'A', 0, 'active'], ['peerTeacher', 'TEACHER', 'A', 0, 'active'],
       ['unaffiliatedTeacher', 'TEACHER', null, 0, 'active'],
+      ['peerStudent', 'STUDENT', 'A', 0, 'active'], ['leftStudent', 'STUDENT', 'A', 0, 'active'],
     ]) {
       const password = `E2e!${crypto.randomBytes(12).toString('hex')}`;
       const user = { code, name: `E2E ${key}`, email: `${key}.${runId}@example.invalid`, password };
@@ -145,6 +148,35 @@ async function seed() {
     // Assignment must still come from class_teacher, never that numeric collision.
     await db.execute('UPDATE class_room SET teacher_id = ? WHERE class_room_id = ?',
       [config.users.teacher.id, config.classes.B]);
+    for (const [key, status] of [['peerStudent', 'ACTIVE'], ['leftStudent', 'LEFT']]) {
+      await db.execute('INSERT INTO class_student (class_room_id,user_id,status) VALUES (?,?,?)',
+        [config.classes.A, config.users[key].id, status]);
+    }
+    for (const [key, teacher, classKey, isPrivate] of [
+      ['A', 'teacher', 'A', 1], ['B', 'otherTeacher', 'B', 1], ['common', 'otherTeacher', null, 0],
+    ]) {
+      const [topic] = await db.execute('INSERT INTO topic (content,description,created_id,is_private,is_active) VALUES (?,?,?,?,1)',
+        [`E2E topic ${key}`, `E2E topic content ${key}`, config.users[teacher].id, isPrivate]);
+      config.topics[key] = topic.insertId;
+      if (classKey) await db.execute('INSERT INTO classroom_topic (classroom_id,topic_id,assigned_by) VALUES (?,?,?)',
+        [config.classes[classKey], topic.insertId, config.users[teacher].id]);
+      const [lesson] = await db.execute('INSERT INTO lesson (lesson_name,content,created_by,class_room_id,topic_id,is_active) VALUES (?,?,?,?,?,1)',
+        [`E2E lesson ${key}`, `E2E lesson content ${key}`, String(config.users[teacher].id), classKey ? config.classes[classKey] : null, topic.insertId]);
+      config.lessons[key] = lesson.insertId;
+      const [vocabulary] = await db.execute("INSERT INTO vocabulary (content,topic_id,created_id,status,is_private) VALUES (?,?,?,'APPROVED',?)",
+        [`E2E word ${key}`, topic.insertId, config.users[teacher].id, isPrivate]);
+      config.vocabularies[key] = vocabulary.insertId;
+      await db.execute('INSERT INTO topic_vocabulary (topic_id,vocabulary_id,added_by) VALUES (?,?,?)',
+        [topic.insertId, vocabulary.insertId, config.users[teacher].id]);
+    }
+    const [legacyTopic] = await db.execute('INSERT INTO topic (content,class_room_id,created_id,is_private,is_active) VALUES (?,?,?,1,1)',
+      ['E2E legacy topic', config.classes.A, config.users.teacher.id]);
+    config.topics.legacyA = legacyTopic.insertId;
+    const [legacyWord] = await db.execute("INSERT INTO vocabulary (content,topic_id,created_id,status,is_private) VALUES (?,?,?,'APPROVED',1)",
+      ['E2E legacy word', legacyTopic.insertId, config.users.teacher.id]);
+    config.vocabularies.legacyA = legacyWord.insertId;
+    await db.execute('INSERT INTO topic_vocabulary (topic_id,vocabulary_id,added_by) VALUES (?,?,?)',
+      [legacyTopic.insertId, legacyWord.insertId, config.users.teacher.id]);
     saveConfig();
   } finally { await db.end(); }
 }
