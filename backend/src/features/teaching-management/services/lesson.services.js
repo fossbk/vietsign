@@ -1,4 +1,5 @@
 const db = require("../../../db");
+const access = require("./teachingAccess.service");
 
 /**
  * Service layer for lesson management.
@@ -74,6 +75,9 @@ async function ensureLessonSchemaColumns() {
 async function createLesson(data, userId) {
   try {
     await ensureLessonSchemaColumns();
+    const target = { class_room_id: data.classroom_id ?? data.class_room_id ?? null, topic_id: data.topic_id ?? null, created_by: String(userId) };
+    await access.assertLessonTargets(await access.actorFor(userId), target);
+    data = { ...data, classroom_id: target.class_room_id };
 
     const {
       name,
@@ -140,81 +144,34 @@ async function createLesson(data, userId) {
   }
 }
 
-async function getLessons(filters) {
-  try {
-    await ensureLessonSchemaColumns();
-
-    const {
-      page = 1,
-      limit = 20,
-      q = "",
-      topic_id,
-      classroom_id,
-      difficulty_level,
-      is_active,
-    } = filters;
-    const offset = (page - 1) * limit;
-
-    let sqlQuery = "SELECT * FROM lesson WHERE 1=1";
-    const params = [];
-
-    if (q) {
-      sqlQuery += " AND lesson_name LIKE ?";
-      params.push(`%${q}%`);
-    }
-
-    if (classroom_id) {
-      sqlQuery += " AND class_room_id = ?";
-      params.push(classroom_id);
-    }
-
-    if (difficulty_level) {
-      sqlQuery += " AND difficulty_level = ?";
-      params.push(difficulty_level);
-    }
-
-    if (is_active !== undefined) {
-      sqlQuery += " AND is_active = ?";
-      params.push(is_active);
-    }
-
-    sqlQuery += " ORDER BY lesson_id ASC LIMIT ? OFFSET ?";
-    params.push(limit, offset);
-
-    const [lessons] = await db.query(sqlQuery, params);
-
-    const mappedLessons = lessons.map((l) => ({
-      id: l.lesson_id,
-      name: l.lesson_name,
-      description: l.description,
-      content: l.content,
-      topic_id: l.topic_id,
-      classroom_id: l.class_room_id,
-      difficulty_level: l.difficulty_level,
-      order_number: l.order_number,
-      is_active: l.is_active,
-      created_by: l.created_by,
-      created_at: l.created_date,
-      modified_at: l.modified_date,
-    }));
-
-    return {
-      data: mappedLessons,
-      page,
-      limit,
-      total: lessons.length,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching lessons",
-    };
+async function getLessons(filters, userId) {
+  await ensureLessonSchemaColumns();
+  await access.ensureClassroomTopicSchema();
+  const actor = await access.actorFor(userId);
+  const { q, topic_id, classroom_id, difficulty_level, is_active } = filters;
+  const page = Math.max(1, Number.parseInt(filters.page) || 1);
+  const limit = Math.min(10000, Math.max(1, Number.parseInt(filters.limit) || 20));
+  if (topic_id) await access.assertTopic(actor, topic_id);
+  if (classroom_id) await access.assertClassroom(actor, classroom_id);
+  const scope = access.lessonScope(actor);
+  let where = ' WHERE ' + scope.sql;
+  const params = [...scope.params];
+  for (const [column, value] of [['topic_id',topic_id], ['class_room_id',classroom_id], ['difficulty_level',difficulty_level], ['is_active',is_active]]) {
+    if (value !== undefined && value !== null) { where += ' AND l.' + column + ' = ?'; params.push(value); }
   }
+  if (q) { where += ' AND l.lesson_name LIKE ?'; params.push('%' + q + '%'); }
+  const [[count]] = await db.query('SELECT COUNT(*) AS total FROM lesson l' + where, params);
+  const [data] = await db.query(`SELECT l.lesson_id AS id, l.lesson_name AS name, l.description, l.content,
+    l.topic_id, l.class_room_id AS classroom_id, l.image_location, l.video_location, l.difficulty_level,
+    l.order_number, l.is_active, l.created_by, l.created_date AS created_at, l.modified_date AS modified_at
+    FROM lesson l ${where} ORDER BY l.order_number, l.lesson_id LIMIT ? OFFSET ?`, [...params,limit,(page-1)*limit]);
+  return { data, page, limit, total: count.total };
 }
 
-async function getLessonById(lessonId) {
+async function getLessonById(lessonId, userId) {
   try {
     await ensureLessonSchemaColumns();
+    await access.assertLesson(await access.actorFor(userId), lessonId);
 
     if (!lessonId) {
       throw {
@@ -255,74 +212,23 @@ async function getLessonById(lessonId) {
   }
 }
 
-async function getLessonsByTopicId(topicId) {
-  try {
-    await ensureLessonSchemaColumns();
-
-    if (!topicId) {
-      throw {
-        status: 400,
-        message: "Topic ID is required",
-      };
-    }
-
-    const query =
-      "SELECT * FROM lesson WHERE topic_id = ? ORDER BY order_number ASC";
-    const [lessons] = await db.query(query, [topicId]);
-    return lessons.map((l) => ({
-      id: l.lesson_id,
-      name: l.lesson_name,
-      description: l.description,
-      content: l.content,
-      topic_id: l.topic_id,
-      classroom_id: l.class_room_id,
-      difficulty_level: l.difficulty_level,
-      order_number: l.order_number,
-    }));
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching lessons by topic",
-    };
-  }
+async function getLessonsByTopicId(topicId, userId) {
+  return (await getLessons({ topic_id: access.resourceId(topicId), limit: 10000 }, userId)).data;
 }
 
-async function getLessonsByClassroomId(classroomId) {
-  try {
-    await ensureLessonSchemaColumns();
-
-    if (!classroomId) {
-      throw {
-        status: 400,
-        message: "Classroom ID is required",
-      };
-    }
-
-    const query =
-      "SELECT * FROM lesson WHERE class_room_id = ? ORDER BY lesson_id ASC";
-    const [lessons] = await db.query(query, [classroomId]);
-
-    return lessons.map((l) => ({
-      id: l.lesson_id,
-      name: l.lesson_name,
-      description: l.description,
-      topic_id: l.topic_id,
-      classroom_id: l.class_room_id,
-      difficulty_level: l.difficulty_level,
-      order_number: l.order_number,
-      is_active: l.is_active,
-    }));
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching lessons by classroom",
-    };
-  }
+async function getLessonsByClassroomId(classroomId, userId) {
+  return (await getLessons({ classroom_id: access.resourceId(classroomId), limit: 10000 }, userId)).data;
 }
 
 async function updateLesson(lessonId, data, userId) {
   try {
     await ensureLessonSchemaColumns();
+    const actor = await access.actorFor(userId);
+    const previous = await access.assertLesson(actor, lessonId, true);
+    const target = { ...previous,
+      class_room_id: data.class_room_id !== undefined ? data.class_room_id : data.classroom_id !== undefined ? data.classroom_id : previous.class_room_id,
+      topic_id: data.topic_id !== undefined ? data.topic_id : previous.topic_id };
+    await access.assertLessonTargets(actor, target);
 
     if (!lessonId) {
       throw {
@@ -343,7 +249,7 @@ async function updateLesson(lessonId, data, userId) {
     }
     if (data.class_room_id !== undefined || data.classroom_id !== undefined) {
       fields.push("class_room_id = ?");
-      params.push(data.class_room_id || data.classroom_id);
+      params.push(data.class_room_id !== undefined ? data.class_room_id : data.classroom_id);
     }
     if (data.content !== undefined) {
       fields.push("content = ?");
@@ -412,37 +318,32 @@ async function updateLesson(lessonId, data, userId) {
 }
 
 async function reorderLessons(topicId, lessons, userId) {
-  try {
-    await ensureLessonSchemaColumns();
-
-    if (!topicId || !Array.isArray(lessons) || lessons.length === 0) {
-      throw {
-        status: 400,
-        message: "Topic ID and lessons array are required",
-      };
-    }
-
-    for (const lesson of lessons) {
-      const query =
-        "UPDATE lesson SET order_number = ?, modified_date = NOW() WHERE lesson_id = ? AND topic_id = ?";
-      await db.execute(query, [lesson.order_number, lesson.lesson_id, topicId]);
-    }
-
-    return {
-      message: "Lessons reordered successfully",
-      topicId,
-      updatedCount: lessons.length,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error reordering lessons",
-    };
+  await ensureLessonSchemaColumns();
+  const actor = await access.actorFor(userId);
+  await access.assertTopic(actor, topicId, true);
+  if (!Array.isArray(lessons) || !lessons.length || lessons.length > 1000) throw { status: 400, message: 'Invalid lessons array' };
+  const ids = new Set();
+  for (const item of lessons) {
+    const id = access.resourceId(item.lesson_id);
+    if (ids.has(id) || !Number.isSafeInteger(item.order_number) || item.order_number < 0) throw { status: 400, message: 'Invalid lesson order' };
+    ids.add(id);
+    const lesson = await access.assertLesson(actor, id, true);
+    if (Number(lesson.topic_id) !== Number(topicId)) throw { status: 400, message: 'Lesson is not in this topic' };
   }
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const item of lessons) await connection.query('UPDATE lesson SET order_number = ?, modified_date = NOW() WHERE lesson_id = ? AND topic_id = ?', [item.order_number,item.lesson_id,topicId]);
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+  return { topicId, updatedCount: lessons.length };
 }
 
 async function deleteLesson(lessonId, userId) {
   try {
+    await ensureLessonSchemaColumns();
+    await access.assertLesson(await access.actorFor(userId), lessonId, true);
     if (!lessonId) {
       throw {
         status: 400,
@@ -475,6 +376,10 @@ async function deleteLesson(lessonId, userId) {
 async function deleteLessonsByTopicId(topicId, userId) {
   try {
     await ensureLessonSchemaColumns();
+    const actor = await access.actorFor(userId);
+    await access.assertTopic(actor, topicId, true);
+    const [lessons] = await db.query('SELECT lesson_id FROM lesson WHERE topic_id = ?', [topicId]);
+    for (const lesson of lessons) await access.assertLesson(actor, lesson.lesson_id, true);
 
     if (!topicId) {
       throw {
@@ -499,31 +404,8 @@ async function deleteLessonsByTopicId(topicId, userId) {
   }
 }
 
-async function getLessonStatistics(classroomId, topicId) {
-  try {
-    await ensureLessonSchemaColumns();
-
-    let query = "SELECT COUNT(*) as total FROM lesson WHERE 1=1";
-    const params = [];
-
-    if (classroomId) {
-      query += " AND class_room_id = ?";
-      params.push(classroomId);
-    }
-
-    if (topicId) {
-      query += " AND topic_id = ?";
-      params.push(topicId);
-    }
-
-    const [results] = await db.query(query, params);
-    return results[0] || { total: 0, active: 0 };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching lesson statistics",
-    };
-  }
+async function getLessonStatistics(classroomId, topicId, userId) {
+  return { total: (await getLessons({ classroom_id: classroomId, topic_id: topicId, limit: 1 }, userId)).total };
 }
 
 module.exports = {

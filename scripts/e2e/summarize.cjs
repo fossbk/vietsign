@@ -30,7 +30,7 @@ const output = { runId, mode: environment.mode, createdAt: environment.createdAt
   schema: environment.schema, counts, tests,
   cleanupVerified: cleanup.containers.length === 2 && cleanup.containers.every(c => c.removed),
   rawArtifacts: `frontend/test-results/web/${runId}/`,
-  limits: ['Auth/classroom slice only', 'Chromium desktop', 'No live AI/Supabase/email', 'No physical device checks', 'Not a production release sign-off'],
+  limits: ['Auth/classroom/topic/teaching-lesson learning slice only', 'Chromium desktop', 'No live AI/Supabase/email', 'No physical device checks', 'Not a production release sign-off'],
 };
 const destination = path.join(root, 'docs/e2e/runs', `${runId}.json`);
 fs.mkdirSync(path.dirname(destination), { recursive: true });

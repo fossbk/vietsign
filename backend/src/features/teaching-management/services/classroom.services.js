@@ -1,4 +1,5 @@
 const db = require("../../../db");
+const access = require("./teachingAccess.service");
 
 /**
  * Service layer for classroom management.
@@ -127,8 +128,10 @@ async function createClassroom(data, userId) {
   }
 }
 
-async function getClassrooms(query) {
+async function getClassrooms(query, userId) {
   try {
+    const actor = await access.actorFor(userId);
+    const scope = access.classroomScope(actor);
     const {
       organizationId,
       organizationIds,
@@ -164,6 +167,10 @@ async function getClassrooms(query) {
     const params = [];
     let countQuery = `SELECT COUNT(*) as total FROM class_room c LEFT JOIN class_teacher ct ON c.class_room_id = ct.class_room_id WHERE 1=1`;
     const countParams = [];
+    sqlQuery += ` AND ${scope.sql}`;
+    countQuery += ` AND ${scope.sql}`;
+    params.push(...scope.params);
+    countParams.push(...scope.params);
 
     // Filter by organizationId if provided (single)
     if (organizationId) {
@@ -199,10 +206,10 @@ async function getClassrooms(query) {
     // Filter by studentId if provided
     if (studentId) {
       sqlQuery +=
-        " AND c.class_room_id IN (SELECT class_room_id FROM class_student WHERE user_id = ?)";
+        " AND c.class_room_id IN (SELECT class_room_id FROM class_student WHERE user_id = ? AND status = 'ACTIVE')";
       params.push(parseInt(studentId));
       countQuery +=
-        " AND c.class_room_id IN (SELECT class_room_id FROM class_student WHERE user_id = ?)";
+        " AND c.class_room_id IN (SELECT class_room_id FROM class_student WHERE user_id = ? AND status = 'ACTIVE')";
       countParams.push(parseInt(studentId));
     }
 
@@ -227,8 +234,9 @@ async function getClassrooms(query) {
   }
 }
 
-async function getClassroomById(classroomId) {
+async function getClassroomById(classroomId, userId) {
   try {
+    await access.assertClassroom(await access.actorFor(userId), classroomId);
     if (!classroomId) {
       throw {
         status: 400,
@@ -597,64 +605,8 @@ async function getClassroomStudents(classroomId, query) {
  * - Teachers: Get classes they teach
  * - Students: Get classes they're enrolled in
  */
-async function getMyClasses(userId, userRole) {
-  try {
-    if (!userId) {
-      throw {
-        status: 400,
-        message: "User ID is required",
-      };
-    }
-
-    let sqlQuery = `
-      SELECT 
-        c.class_room_id as id,
-        c.content as name,
-        c.description,
-        c.class_code as classCode,
-        c.class_level as classLevel,
-        c.status,
-        c.thumbnail_path as thumbnailPath,
-        c.organization_id as organizationId,
-        ct.user_id as teacherId,
-        c.created_by as createdBy,
-        c.created_date as createdAt,
-        c.is_active as isActive,
-        o.name as organizationName,
-        o.type as organizationType
-      FROM class_room c
-      LEFT JOIN organization o ON c.organization_id = o.organization_id
-      LEFT JOIN class_teacher ct ON c.class_room_id = ct.class_room_id
-    `;
-
-    const params = [];
-
-    // Filter based on user role
-    if (userRole === "TEACHER") {
-      // Teachers get classes they teach
-      sqlQuery += " WHERE ct.user_id = ?";
-      params.push(userId);
-    } else {
-      // Students get classes they're enrolled in
-      sqlQuery +=
-        " WHERE c.class_room_id IN (SELECT class_room_id FROM class_student WHERE user_id = ?)";
-      params.push(userId);
-    }
-
-    sqlQuery += " ORDER BY c.created_date DESC";
-
-    const [classrooms] = await db.query(sqlQuery, params);
-
-    return {
-      data: classrooms,
-      total: classrooms.length,
-    };
-  } catch (err) {
-    throw {
-      status: err.status || 500,
-      message: err.message || "Error fetching user classes",
-    };
-  }
+async function getMyClasses(userId) {
+  return getClassrooms({ limit: 10000 }, userId);
 }
 
 module.exports = {
