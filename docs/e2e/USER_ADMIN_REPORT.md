@@ -37,6 +37,8 @@ Lượt `1b816fdf5e8a9c57` dừng trước khi chạy test do lỗi khởi độ
 
 ## Vận hành và giới hạn
 
+Cập nhật sau nhóm này: hai lỗi xác thực cũ và cơ chế thu hồi phiên đã được xử lý ở [nhóm 3B](AUTH_LIFECYCLE_REPORT.md), với 145/145 ca qua. Các giới hạn dưới đây ghi nhận trạng thái khi kết thúc nhóm 3A.2.
+
 - Migration tạo bảng lịch sử bài học có khóa duy nhất `(user_id, lesson_id)` và FK cascade. Service có bước tạo bảng nếu thiếu tương tự các service schema hiện tại; nên chạy migration khi triển khai bằng tài khoản DB có quyền DDL. Không sửa hoặc xóa lịch sử từ vựng legacy.
 - Hai lỗi auth cũ vẫn thuộc nhóm 3B: `AUTH-02` tài khoản inactive vẫn dùng profile; `AUTH-06` forgot-password trả 404. Không skip hoặc đổi kỳ vọng để làm xanh bộ test.
 - Chưa thay đổi quy định thu hồi phiên sau admin reset. Test token cũ trong nhóm này kiểm chứng quyền sau **đổi vai trò**, không kết luận token bị thu hồi sau **đổi mật khẩu**.

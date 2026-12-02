@@ -19,7 +19,7 @@ export const ForgotPassword: React.FC = () => {
     onSuccess: (res) => {
       setIsSubmitted(true);
       setError(null);
-      message.success("Đã gửi email hướng dẫn đặt lại mật khẩu!");
+      message.success(res.message);
     },
     onError: (error: any) => {
       const errorMessage =
@@ -50,10 +50,10 @@ export const ForgotPassword: React.FC = () => {
               <Mail className="w-8 h-8 text-green-600" />
             </div>
             <h2 className="text-3xl font-bold text-gray-800 mb-2">
-              Nhập email của bạn
+              Kiểm tra email
             </h2>
             <p className="text-gray-500 mb-6">
-              Truy cập email để đặt lại mật khẩu:
+              Nếu email thuộc tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi tới:
               <br />
               <span className="font-semibold text-primary-600">{submittedEmail}</span>
             </p>

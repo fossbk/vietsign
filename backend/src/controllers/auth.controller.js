@@ -1,11 +1,13 @@
 const jwt = require('jsonwebtoken');
+const { randomUUID } = require('crypto');
+const security = require('../services/accountSecurity.service');
 const pool = require('../db');
 const { revokeToken } = require('../services/tokenRevocation.service');
 const { hashPassword, verifyPassword } = require('../utils/password');
 
 function signToken(payload){
     return jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: process.env.JWT_EXPIRES_IN || '1d'
+        expiresIn: process.env.JWT_EXPIRES_IN || '1d', jwtid: randomUUID()
     });
 }
 
@@ -44,14 +46,15 @@ function signToken(payload){
 // POST /auth/login
 async function login(req, res){
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
         
-        if(!email || ! password){
+        if(typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password){
             return res.status(400).json({ message: 'Email and password are required' });
         }
 
+        await security.ensureSchema();
         const [rows] = await pool.query(
-            "SELECT user_id, email, password, name FROM `user` WHERE email = ? AND is_deleted = 0 LIMIT 1 ",
+            "SELECT u.user_id,u.email,u.password,u.name,COALESCE(s.credential_version,0) AS credential_version FROM user u LEFT JOIN auth_user_session s ON s.user_id=u.user_id WHERE u.email=? AND u.is_deleted=0 AND u.status='active' LIMIT 1",
             [email]
         )
         if(rows.length === 0){
@@ -65,7 +68,7 @@ async function login(req, res){
             return res.status(401).json({message: "Invalid email or password"})
         }
 
-        const token = signToken({ user_id: user.user_id, email: user.email});
+        const token = signToken({ user_id: user.user_id, email: user.email, purpose:'access', credentialVersion:Number(user.credential_version) });
 
         return res.json({
             accessToken: token,

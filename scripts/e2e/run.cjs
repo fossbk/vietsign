@@ -11,7 +11,7 @@ const bcrypt = require('../../backend/node_modules/bcrypt');
 
 const root = path.resolve(__dirname, '../..');
 const owner = 'vietsign-web-e2e';
-const ports = { db: 33260, storage: 33261, api: 33262, web: 33263 };
+const ports = { db: 33260, storage: 33261, api: 33262, web: 33263, smtp: 33264, mail: 33265 };
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const docker = (args, env = process.env) => execFileSync('docker', args, {
@@ -25,6 +25,7 @@ const directory = path.join(root, '.local-backups', 'web-e2e', runId);
 const config = {
   owner, runId, ports, database: 'vietsign_e2e',
   apiURL: `http://127.0.0.1:${ports.api}`, baseURL: `http://127.0.0.1:${ports.web}`,
+  mailURL: `http://127.0.0.1:${ports.mail}`,
   dbPassword: crypto.randomBytes(24).toString('hex'),
   jwtSecret: crypto.randomBytes(32).toString('hex'),
   storagePassword: crypto.randomBytes(24).toString('hex'),
@@ -211,7 +212,7 @@ async function main() {
   fs.mkdirSync(reportDir, { recursive: true });
   for (const port of Object.values(ports)) await freePort(port);
   docker(['info', '--format', '{{.ServerVersion}}']);
-  for (const image of ['mysql:8.0', 'minio/minio:latest']) docker(['image', 'inspect', image]);
+  for (const image of ['mysql:8.0', 'minio/minio:latest', 'axllent/mailpit:v1.27.4']) docker(['image', 'inspect', image]);
   const dbName = `${owner}-db-${runId}`, storageName = `${owner}-storage-${runId}`;
   const labels = ['--label', `vietsign.e2e.owner=${owner}`, '--label', `vietsign.e2e.run=${runId}`];
   docker(['run', '-d', '--name', dbName, ...labels, '--tmpfs', '/var/lib/mysql:rw',
@@ -223,6 +224,12 @@ async function main() {
     'minio/minio:latest', 'server', '/data'],
     { ...process.env, MINIO_ROOT_USER: owner, MINIO_ROOT_PASSWORD: config.storagePassword });
   containers.push(storageName);
+  const mailName = `${owner}-mail-${runId}`;
+  docker(['run', '-d', '--name', mailName, ...labels,
+    '-p', `127.0.0.1:${ports.smtp}:1025`, '-p', `127.0.0.1:${ports.mail}:8025`,
+    'axllent/mailpit:v1.27.4']);
+  containers.push(mailName);
+  await waitHTTP(`${config.mailURL}/api/v1/messages`, 200, { exitCode: null });
   config.containers = [...containers];
   saveConfig();
   await seed();
@@ -238,6 +245,9 @@ async function main() {
     NEXT_DIST_DIR: '.next-g2-check', NEXT_PUBLIC_API_ROOT: config.apiURL, NEXT_PUBLIC_API_ROOT_NODE: config.apiURL,
     NEXT_PUBLIC_SUPABASE_URL: 'https://your-project.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY: 'your-anon-key',
     E2E_WEB_FIXTURE: configFile, E2E_REPORT_DIR: reportDir,
+    SMTP_HOST: '127.0.0.1', SMTP_PORT: String(ports.smtp), SMTP_SECURE: 'false',
+    SMTP_USER: '', SMTP_PASS: '', SMTP_REQUIRE_TLS: 'false',
+    MAIL_FROM: 'VietSign <noreply@example.invalid>', APP_WEB_URL: config.baseURL,
   };
   const dev = process.argv.includes('--dev');
   config.mode = dev ? 'development' : 'production';
@@ -262,7 +272,10 @@ async function main() {
   const frontend = child(process.execPath, [nextCLI, dev ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(ports.web)],
     { cwd: path.join(root, 'frontend'), env: { ...env, NODE_ENV: dev ? 'development' : 'production' } }, 'frontend.log');
   await waitHTTP(`${config.baseURL}/login`, 200, frontend);
-  const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e', 'database/migrations/20261202_add_lesson_view.sql'],
+  const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e',
+    'database/migrations/20261202_add_lesson_view.sql','database/migrations/20261202_add_auth_session_version.sql',
+    'backend/package.json','backend/package-lock.json','frontend/package.json','frontend/package-lock.json',
+    'backend/tests/curriculum-editor-http.test.js'],
     { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json|sql)$/.test(p)).sort();
   const sourceManifest = sourcePaths.map(file => ({ path: file.replaceAll('\\', '/'), sha256: sha(fs.readFileSync(path.join(root, file))) }));
   fs.writeFileSync(path.join(reportDir, 'source-manifest.json'), JSON.stringify(sourceManifest, null, 2));
@@ -272,6 +285,7 @@ async function main() {
     trackedDiffSha256: sha(execFileSync('git', ['diff', '--binary', 'HEAD'], { cwd: root, maxBuffer: 20 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })),
     sourceManifestSha256: sha(JSON.stringify(sourceManifest)), schema: config.schema, ports, database: config.database, dbUUID: config.dbUUID,
     storage: { publicBucket: env.MINIO_BUCKET_NAME, privateBucket: env.MINIO_PRACTICE_BUCKET_NAME },
+    containers: [...containers], mail: 'local SMTP capture only; no relay',
     auth: 'real login/profile against isolated DB', externalProviders: 'not exercised',
   };
   fs.writeFileSync(path.join(reportDir, 'environment.json'), JSON.stringify(baseline, null, 2));

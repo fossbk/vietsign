@@ -4,6 +4,8 @@ Lập ngày 2026-12-02, dựa trên mã nguồn local đã merge tại `854dd2f`
 
 Cập nhật triển khai: nhóm CRUD đầu tiên và nhóm quản trị tiếp theo đã được thực hiện trên `test/user-access`; xem [báo cáo CRUD](USER_DIRECTORY_REPORT.md) và [báo cáo quản trị](USER_ADMIN_REPORT.md). Kết quả mới nhất 114/116 ca qua, toàn bộ 23 ca bổ sung mới qua. Nội dung bên dưới giữ kế hoạch gốc; nhóm 3B vòng đời xác thực là công việc tiếp theo, cần chốt chính sách inactive và thu hồi phiên trước khi đổi hành vi.
 
+Cập nhật nhóm 3B: đã hoàn tất trên nền `28ce10a`, **145/145 ca qua**, bao gồm 29 ca mới. Áp dụng chặn inactive và yêu cầu đăng nhập lại cho mọi phiên sau đổi/reset mật khẩu; xem [báo cáo xác thực](AUTH_LIFECYCLE_REPORT.md) để biết quy tắc và giới hạn triển khai. Phần tiếp theo là nhóm 4 — đề thi, nộp bài và chấm bài. Các mục bên dưới giữ kế hoạch và căn cứ tại thời điểm lập.
+
 ## Thứ tự thực hiện
 
 1. **Đợt 3A — Người dùng và quyền quản trị:** đọc dữ liệu, tạo/sửa/xóa, đổi vai trò, admin reset mật khẩu, import học sinh. Làm trước vì ảnh hưởng trực tiếp đến tài khoản và dữ liệu của nhiều đơn vị.
