@@ -7,13 +7,13 @@ function resourceId(value) {
   return id;
 }
 
-async function actorFor(userId) {
+async function actorFor(userId, managerRoles = ["CENTER_ADMIN", "SCHOOL_ADMIN", "FACILITY_MANAGER"]) {
   if (!userId) throw { status: 401, message: "Authentication required" };
   const [[user]] = await db.query("SELECT user_id, email, code FROM `user` WHERE user_id = ? AND is_deleted = 0", [userId]);
   if (!user) throw { status: 401, message: "Authentication required" };
   const [roles] = await db.query("SELECT organization_id, role_in_org FROM organization_manager WHERE user_id = ?", [userId]);
   const global = ["ADMIN", "SUPER_ADMIN"].includes(user.code) || roles.some(r => r.role_in_org === "SUPER_ADMIN");
-  const managed = new Set(roles.filter(r => ["CENTER_ADMIN", "SCHOOL_ADMIN", "FACILITY_MANAGER"].includes(r.role_in_org)).map(r => Number(r.organization_id)));
+  const managed = new Set(roles.filter(r => managerRoles.includes(r.role_in_org)).map(r => Number(r.organization_id)));
   if (managed.size && !global) {
     const [organizations] = await db.query("SELECT organization_id, parent_id FROM organization");
     // A visited set also bounds cyclic legacy hierarchies.
@@ -126,5 +126,12 @@ async function assertLesson(actor, id, manage = false) {
   return lesson;
 }
 
-module.exports = { actorFor, resourceId, classroomScope, topicScope, lessonScope,
+function vocabularyScope(actor, alias = 'v') {
+  const topics = topicScope(actor, 'access_vt');
+  return { sql: `${alias}.status = 'APPROVED' AND ((${alias}.topic_id IS NULL AND ${alias}.is_private = 0) OR EXISTS (
+    SELECT 1 FROM topic_vocabulary access_vtv JOIN topic access_vt ON access_vt.topic_id = access_vtv.topic_id
+    WHERE access_vtv.vocabulary_id = ${alias}.vocabulary_id AND ${topics.sql}))`, params: topics.params };
+}
+
+module.exports = { actorFor, resourceId, classroomScope, topicScope, lessonScope, vocabularyScope,
   assertClassroom, assertTopic, assertLesson, assertLessonTargets, ensureClassroomTopicSchema };

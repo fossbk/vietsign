@@ -124,6 +124,7 @@ async function seed() {
       ['schoolAdmin', 'SCHOOL_ADMIN', 'A', 0, 'active'], ['peerTeacher', 'TEACHER', 'A', 0, 'active'],
       ['unaffiliatedTeacher', 'TEACHER', null, 0, 'active'],
       ['peerStudent', 'STUDENT', 'A', 0, 'active'], ['leftStudent', 'STUDENT', 'A', 0, 'active'],
+      ['centerAdmin', 'CENTER_ADMIN', 'A', 0, 'active'],
     ]) {
       const password = `E2e!${crypto.randomBytes(12).toString('hex')}`;
       const user = { code, name: `E2E ${key}`, email: `${key}.${runId}@example.invalid`, password };
@@ -261,8 +262,8 @@ async function main() {
   const frontend = child(process.execPath, [nextCLI, dev ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(ports.web)],
     { cwd: path.join(root, 'frontend'), env: { ...env, NODE_ENV: dev ? 'development' : 'production' } }, 'frontend.log');
   await waitHTTP(`${config.baseURL}/login`, 200, frontend);
-  const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e'],
-    { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json)$/.test(p)).sort();
+  const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e', 'database/migrations/20261202_add_lesson_view.sql'],
+    { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json|sql)$/.test(p)).sort();
   const sourceManifest = sourcePaths.map(file => ({ path: file.replaceAll('\\', '/'), sha256: sha(fs.readFileSync(path.join(root, file))) }));
   fs.writeFileSync(path.join(reportDir, 'source-manifest.json'), JSON.stringify(sourceManifest, null, 2));
   const baseline = {

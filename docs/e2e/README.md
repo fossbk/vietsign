@@ -43,4 +43,8 @@ Các test đang đỏ vẫn chạy và làm lệnh trả exit code 1; không chu
 
 Đợt học tập bổ sung 29 ca (26 API, 3 UI), nâng bộ test lên 66 ca. Xem [báo cáo quyền truy cập và học tập](LEARNING_ACCESS_REPORT.md) để biết kết quả và giới hạn kiểm chứng.
 
+Nhóm CRUD người dùng bổ sung 27 ca (24 API, 3 UI), nâng bộ test lên 93 ca. Xem [báo cáo người dùng](USER_DIRECTORY_REPORT.md) và [kế hoạch các nhóm tiếp theo](NEXT_TEST_PLAN.md).
+
+Nhóm quản trị tiếp theo bổ sung 23 ca (19 API, 4 UI): đổi vai trò, admin reset mật khẩu, import Excel và lịch sử học. Kết quả production mới nhất: **114/116 qua; 23/23 ca mới qua**, còn hai lỗi auth cũ. Xem [báo cáo quản trị người dùng](USER_ADMIN_REPORT.md). Migration `database/migrations/20261202_add_lesson_view.sql` bổ sung bảng lịch sử bài học; runner ghi hash migration trong manifest nguồn. Quy định thu hồi phiên sau reset chưa thay đổi.
+
 Chưa kiểm chứng toàn bộ web, mọi route dùng middleware phân quyền cũ, đa trình duyệt, mobile, email thực hoặc dữ liệu production.

@@ -409,6 +409,7 @@ async function getLessonStatistics(classroomId, topicId, userId) {
 }
 
 module.exports = {
+  ensureLessonSchemaColumns,
   createLesson,
   getLessons,
   getLessonById,

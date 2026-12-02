@@ -1,0 +1,268 @@
+{
+  "runId": "0444f3dc31f69d95",
+  "mode": "development",
+  "createdAt": "2026-12-02T07:06:06.196Z",
+  "commit": "854dd2f686e6669ea2eb43834a8ced033780b0a8",
+  "sourceManifestSha256": "1a7aff3f3fb4373f4374e70afdc1de333593883c11fe80c27a97efd28d9faea2",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "failed": 18,
+    "passed": 1
+  },
+  "tests": [
+    {
+      "title": "USER-01 @api scoped list /users and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "USER-01 @api scoped list /students and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 99
+    },
+    {
+      "title": "USER-01 @api scoped list /teachers and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "USER-02 @api detail /users denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 98
+    },
+    {
+      "title": "USER-02 @api detail /students denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 97
+    },
+    {
+      "title": "USER-02 @api detail /teachers denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "USER-03 @api student sees self; teacher sees assigned students with minimal fields",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "USER-04 @api global admin responses omit credentials across all aliases",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 104
+    },
+    {
+      "title": "USER-05 @api create /users hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 184
+    },
+    {
+      "title": "USER-05 @api create /students hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 174
+    },
+    {
+      "title": "USER-05 @api create /teachers hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 105
+    },
+    {
+      "title": "USER-06 @api /users refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 194
+    },
+    {
+      "title": "USER-06 @api /students refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 178
+    },
+    {
+      "title": "USER-06 @api /teachers refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 216
+    },
+    {
+      "title": "USER-07 @api /users cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 127
+    },
+    {
+      "title": "USER-07 @api /students cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 173
+    },
+    {
+      "title": "USER-07 @api /teachers cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 175
+    },
+    {
+      "title": "USER-08 @api admin edits and deletes own-org student, revoking previous session",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 122
+    },
+    {
+      "title": "USER-09 @api edit rejects role escalation, destination spoofing and wrong typed alias atomically",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 172
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/0444f3dc31f69d95/",
+  "limits": [
+    "Auth/classroom/topic/teaching-lesson learning slice only",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

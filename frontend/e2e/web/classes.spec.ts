@@ -28,11 +28,17 @@ test('CLASS-01 @ui teacher creates a class and it persists on reload', async ({ 
   const organization = form.locator('select').filter({ has: page.locator(`option[value="${fixture.organizations.A}"]`, { hasText: `E2E ${fixture.runId} A` }) });
   if (await organization.isEnabled()) await organization.selectOption(String(fixture.organizations.A));
   const created = page.waitForResponse(r => r.url() === `${fixture.apiURL}/teaching-management/classrooms` && r.request().method() === 'POST');
-  page.once('dialog', dialog => dialog.accept());
+  const accepted = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.accept();
+    return message;
+  });
   await form.getByRole('button', { name: 'Tạo lớp học', exact: true }).click();
   const response = await created;
   expect(response.status()).toBe(201);
   const body = await response.json();
+  expect(await accepted).toBe('Tạo lớp học thành công!');
+  await expect(form).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   const token = await page.evaluate(() => localStorage.getItem('access_token'));
