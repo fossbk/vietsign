@@ -2,15 +2,24 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   BookOpen,
-  GraduationCap,
   Play,
   ChevronDown,
   ChevronUp,
   Loader2,
   Sparkles,
   Layers,
+  Link2,
+  CircleHelp,
+  Puzzle,
+  Inbox,
+  Grid2x2,
+  ListOrdered,
+  Video,
+  Gamepad2,
+  type LucideIcon,
 } from "lucide-react";
 import CurriculumModel, { CurriculumLesson } from "@/domain/entities/Curriculum";
 import {GroupLearningList} from '../GroupLearning';
@@ -34,15 +43,15 @@ const TOPICS = [
   { code: "TN-ĐN", label: "Thiên nhiên & Đất nước" },
 ];
 
-const GAME_TYPE_LABELS: Record<string, { label: string; icon: string; color: string }> = {
-  FlipCardViewer: { label: "Thẻ lật thông minh", icon: "🃏", color: "bg-blue-50 text-blue-700 border-blue-200" },
-  LineMatchingGame: { label: "Nối ký hiệu - từ", icon: "🔗", color: "bg-purple-50 text-purple-700 border-purple-200" },
-  ChoiceQuizGame: { label: "Trắc nghiệm ký hiệu", icon: "❓", color: "bg-amber-50 text-amber-700 border-amber-200" },
-  JigsawPuzzleGame: { label: "Ghép hình ký hiệu", icon: "🧩", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  BucketDropGame: { label: "Kéo thả vào giỏ", icon: "🧺", color: "bg-orange-50 text-orange-700 border-orange-200" },
-  MemoryCardGame: { label: "Lật thẻ tìm cặp", icon: "🧠", color: "bg-pink-50 text-pink-700 border-pink-200" },
-  SequenceOrderGame: { label: "Sắp xếp theo thứ tự", icon: "🔢", color: "bg-cyan-50 text-cyan-700 border-cyan-200" },
-  VideoPracticeRecorder: { label: "Quay video thực hành", icon: "📹", color: "bg-rose-50 text-rose-700 border-rose-200" },
+const GAME_TYPE_LABELS: Record<string, { label: string; icon: LucideIcon; color: string }> = {
+  FlipCardViewer: { label: "Thẻ lật thông minh", icon: Layers, color: "bg-blue-50 text-blue-700 border-blue-200" },
+  LineMatchingGame: { label: "Nối ký hiệu - từ", icon: Link2, color: "bg-purple-50 text-purple-700 border-purple-200" },
+  ChoiceQuizGame: { label: "Trắc nghiệm ký hiệu", icon: CircleHelp, color: "bg-amber-50 text-amber-700 border-amber-200" },
+  JigsawPuzzleGame: { label: "Ghép hình ký hiệu", icon: Puzzle, color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  BucketDropGame: { label: "Kéo thả vào giỏ", icon: Inbox, color: "bg-orange-50 text-orange-700 border-orange-200" },
+  MemoryCardGame: { label: "Lật thẻ tìm cặp", icon: Grid2x2, color: "bg-pink-50 text-pink-700 border-pink-200" },
+  SequenceOrderGame: { label: "Sắp xếp theo thứ tự", icon: ListOrdered, color: "bg-cyan-50 text-cyan-700 border-cyan-200" },
+  VideoPracticeRecorder: { label: "Quay video thực hành", icon: Video, color: "bg-rose-50 text-rose-700 border-rose-200" },
 };
 
 export function CurriculumList() {
@@ -135,44 +144,54 @@ export function CurriculumList() {
   return (
     <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-8" onClickCapture={event=>{const link=(event.target as HTMLElement).closest('a[href]');if(link&&link.getAttribute('href')!=='#'&&link.getAttribute('aria-disabled')!=='true'&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)catalogMemory.remember();}}>
       {/* Header Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-primary-600 via-primary-700 to-indigo-800 rounded-3xl p-8 md:p-12 text-white shadow-xl">
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-bold uppercase tracking-wider">
-            <Sparkles size={14} /> Khung chương trình giáo dục phổ thông
+      <div className="relative overflow-hidden bg-white border border-gray-100 rounded-3xl p-6 md:p-8 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="relative z-10 max-w-2xl space-y-2.5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-primary-50 border border-primary-100 text-primary-700 rounded-full text-xs font-bold uppercase tracking-wider">
+              <Sparkles size={14} /> Khung chương trình giáo dục phổ thông
+            </div>
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-gray-900">
+              Học Ngôn Ngữ Ký Hiệu
+            </h1>
+            <p className="text-gray-600 text-sm md:text-base leading-relaxed">
+              Chương trình chuẩn hỗ trợ dạy và học ký hiệu dành riêng cho học sinh khiếm thính từ Lớp 1 đến Lớp 5.
+            </p>
           </div>
-          <h1 className="text-3xl md:text-5xl font-black tracking-tight">
-            Học Ngôn Ngữ Ký Hiệu
-          </h1>
-          <p className="text-white/80 text-base md:text-lg leading-relaxed">
-            Chương trình chuẩn hỗ trợ dạy và học ký hiệu dành riêng cho học sinh khiếm thính từ Lớp 1 đến Lớp 5.
-          </p>
-        </div>
-        <div className="absolute right-6 -bottom-6 opacity-15 hidden md:block pointer-events-none">
-          <GraduationCap size={260} />
+          <div className="hidden md:flex shrink-0 items-center justify-end">
+            <Image
+              src="/images/logo/cung-hoc-ngon-ngu-ki-hieu.jpg"
+              alt="Cùng học Ngôn ngữ kí hiệu"
+              width={1024}
+              height={341}
+              unoptimized
+              className="w-full max-w-[280px] h-auto object-contain mix-blend-multiply"
+            />
+          </div>
         </div>
       </div>
 
       {/* Level Tabs (Lớp 1 - 5) */}
       <LearningOverviewPanel {...overview}/>
-      {overview.data&&!overview.error&&['teacher','admin','super_admin'].includes(overview.data.role)&&<Link href="/curriculum/editor" className="inline-block min-h-11 py-3 font-bold underline">Biên tập chương trình nháp</Link>}
-      {overview.data&&!overview.error&&<><ClassPracticeList items={overview.data.practices} student={overview.data.role==='student'}/><GroupLearningList groups={overview.data.groups}/></>}
+      {overview.data&&!overview.error&&['teacher','admin','super_admin'].includes(overview.data.role)&&<Link href="/curriculum/editor" className="inline-block min-h-11 py-3 font-bold text-primary-700 hover:text-primary-800 underline">Biên tập chương trình nháp</Link>}
+      {overview.data&&!overview.error&&<ClassPracticeList items={overview.data.practices} student={overview.data.role==='student'}/>}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
         {LEVELS.map((lvl) => {
           const isSelected = selectedLevel === lvl.code;
+          const hasReady = !!catalog.find(c=>c.code===lvl.code)?.availableLessons;
           return (
             <button
               key={lvl.code}
               onClick={() => setSelectedLevel(lvl.code)}
-              className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-base whitespace-nowrap transition-all select-none ${
+              className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-base whitespace-nowrap transition-all select-none focus-visible:outline-2 focus-visible:outline-primary-600 ${
                 isSelected
-                  ? "bg-primary-600 text-white shadow-lg shadow-primary-200 scale-102"
-                  : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-100"
+                  ? "bg-primary-600 text-white shadow-lg shadow-primary-200 ring-2 ring-primary-200"
+                  : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
               }`}
             >
               <Layers size={18} />
               {lvl.label}
-              {!catalog.find(c=>c.code===lvl.code)?.availableLessons && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 ml-1">
+              {!hasReady && (
+                <span className={`text-[10px] px-2 py-0.5 rounded-full ml-1 ${isSelected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"}`}>
                   Sắp mở
                 </span>
               )}
@@ -208,7 +227,7 @@ export function CurriculumList() {
           <p className="text-gray-500 font-medium">Đang tải danh sách bài học...</p>
         </div>
       ) : error ? (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-white p-8 text-center"><p>{error}</p><button className="mt-3 rounded-xl border p-3" onClick={()=>setReload(n=>n+1)}>Thử lại</button></div>
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50/40 p-8 text-center space-y-3"><p className="text-red-800 font-medium">{error}</p><button className="min-h-11 rounded-xl border border-red-300 bg-white px-5 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 transition-colors" onClick={()=>setReload(n=>n+1)}>Thử lại</button></div>
       ) : lessons.length === 0 ? (
         <div className="p-12 text-center bg-white rounded-3xl border border-gray-100 shadow-sm space-y-3">
           <BookOpen size={48} className="mx-auto text-gray-300" />
@@ -237,11 +256,11 @@ export function CurriculumList() {
                   className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer select-none hover:bg-gray-50/50 transition-colors"
                 >
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black text-primary-600 uppercase tracking-wider bg-primary-50 px-2.5 py-1 rounded-lg">
                         {lesson.lesson_code}
                       </span>
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${lesson.readiness === "ready" ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-amber-800 bg-amber-50 border-amber-200"}`}>
                         {lesson.readiness === "ready" ? "Sẵn sàng học" : "Đang biên soạn"}
                       </span>
                     </div>
@@ -261,7 +280,7 @@ export function CurriculumList() {
                       </div>
                     </div>
 
-                    {overview.data?.lessons.find(p=>p.lessonCode===lesson.lesson_code)&&<LearningCount value={overview.data.lessons.find(p=>p.lessonCode===lesson.lesson_code)!}/>}
+                    {overview.data?.lessons.find(p=>p.lessonCode===lesson.lesson_code)&&<LearningCount value={overview.data.lessons.find(p=>p.lessonCode===lesson.lesson_code)!} compact/>}
                     <div className="w-10 h-10 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-600">
                       {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
                     </div>
@@ -277,7 +296,7 @@ export function CurriculumList() {
                         Đang tải các hoạt động...
                       </div>
                     ) : detailErrors[lesson.lesson_code] ? (
-                      <div role="alert" className="py-4 text-center"><p>{detailErrors[lesson.lesson_code]}</p><button className="underline" onClick={()=>fetchLessonDetail(lesson.lesson_code)}>Thử lại</button></div>
+                      <div role="alert" className="py-6 text-center space-y-2"><p className="text-sm text-red-700">{detailErrors[lesson.lesson_code]}</p><button className="min-h-11 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-50 transition-colors" onClick={()=>fetchLessonDetail(lesson.lesson_code)}>Thử lại</button></div>
                     ) : activities.length === 0 ? (
                       <p className="text-sm text-gray-400 py-4 text-center">
                         Bài học chưa có hoạt động nào.
@@ -287,25 +306,27 @@ export function CurriculumList() {
                         {activities.map((act) => {
                           const typeCfg = GAME_TYPE_LABELS[act.game_type] || {
                             label: act.game_type,
-                            icon: "🎮",
+                            icon: Gamepad2,
                             color: "bg-gray-50 text-gray-700 border-gray-200",
                           };
+                          const TypeIcon = typeCfg.icon;
 
                           const progress=overview.data?.activities.find(a=>a.activityId===act.activity_id)?.progress;
+                          const disabled=!progress&&act.readiness!=='ready'&&!act.can_preview;
                           return (
                             <Link
                               key={act.activity_code}
                               href={progress?.href||(act.readiness==='ready'||act.can_preview?`/curriculum/${lesson.lesson_code}/${act.activity_code}`:'#')}
-                              aria-disabled={!progress&&act.readiness!=='ready'&&!act.can_preview}
-                              onClick={event=>{if(!progress&&act.readiness!=='ready'&&!act.can_preview)event.preventDefault();}}
-                              className="group p-5 rounded-2xl bg-white border border-gray-200/70 hover:border-primary-500 hover:shadow-lg transition-all flex flex-col justify-between gap-4"
+                              aria-disabled={disabled}
+                              onClick={event=>{if(disabled)event.preventDefault();}}
+                              className={`group p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 focus-visible:outline-2 focus-visible:outline-primary-600 ${disabled ? 'bg-gray-50 border-gray-200 opacity-65 cursor-not-allowed' : 'bg-white border-gray-200/70 hover:border-primary-500 hover:shadow-lg'}`}
                             >
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between">
                                   <span
                                     className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border ${typeCfg.color}`}
                                   >
-                                    <span>{typeCfg.icon}</span>
+                                    <TypeIcon size={14} className="shrink-0" aria-hidden="true" />
                                     <span>{typeCfg.label}</span>
                                   </span>
                                   <span className="text-[11px] font-bold text-gray-400">
@@ -313,18 +334,18 @@ export function CurriculumList() {
                                   </span>
                                 </div>
 
-                                <h4 className="font-bold text-gray-900 group-hover:text-primary-600 transition-colors line-clamp-2">
+                                <h4 className={`font-bold text-gray-900 line-clamp-2 ${disabled ? '' : 'group-hover:text-primary-600 transition-colors'}`}>
                                   {act.title}
                                 </h4>
                               </div>
 
                               {progress&&<LearningState value={progress}/>}
                               <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                                <span className="text-xs font-semibold text-gray-500">
+                                <span className={`text-xs font-semibold ${act.is_completed ? 'text-emerald-700' : act.readiness==='ready' ? 'text-emerald-600' : 'text-amber-700'}`}>
                                   {act.is_completed?'Đã đạt':act.readiness==='ready'?'Sẵn sàng':'Đang biên soạn'}
                                 </span>
-                                <span className="inline-flex items-center gap-1 text-sm font-bold text-primary-600 group-hover:translate-x-1 transition-transform">
-                                  {progress?'Mở lượt đã lưu':act.readiness==='ready'?'Vào học':act.can_preview?'Xem thử':'Chưa mở'} <Play size={14} className="fill-current" />
+                                <span className={`inline-flex items-center gap-1 text-sm font-bold ${disabled ? 'text-gray-400' : 'text-primary-600 group-hover:translate-x-1 transition-transform'}`}>
+                                  {progress?'Mở lượt đã lưu':act.readiness==='ready'?'Vào học':act.can_preview?'Xem thử':'Chưa mở'} {!disabled && <Play size={14} className="fill-current" />}
                                 </span>
                               </div>
                             </Link>
@@ -339,6 +360,7 @@ export function CurriculumList() {
           })}
         </div>
       )}
+      {overview.data&&!overview.error&&<GroupLearningList groups={overview.data.groups}/>}
     </div>
   );
 }

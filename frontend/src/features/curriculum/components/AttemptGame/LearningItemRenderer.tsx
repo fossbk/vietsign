@@ -12,17 +12,18 @@ export function LearningItemRenderer({value,replayToken=0,hint=false,compact=fal
  if(value.type==='counting')return <div role="img" aria-label={`${value.count} chấm`} className="mx-auto grid max-w-xs gap-2" style={{gridTemplateColumns:`repeat(${Math.ceil((value.count||1)/(value.rows||1))},minmax(0,1fr))`}}>{value.objects?.map(o=><span key={o.id} aria-hidden="true" className="text-center text-2xl">●</span>)}</div>;
  const base=angle>0?value.angles?.[angle-1]||value:value;
  const current=hint&&base.highlightVideo?base.highlightVideo:base;
- const content=()=>current.type==='image'?(failedSource===current.content?<p role="alert" className="rounded-xl bg-amber-50 p-4">Không tải được ảnh {current.label||value.label}. {controls&&<button type="button" className="min-h-11 underline" onClick={()=>setFailedSource('')}>Tải lại ảnh</button>}</p>:<Image unoptimized width={640} height={640} src={current.content!} alt={current.label||value.label||'Tranh minh họa'} onError={()=>setFailedSource(current.content!)} className={`${compact?'h-28':'h-52'} mx-auto w-full object-contain`}/>):<VideoPlayer videoUrl={current.content!} title={current.label} autoPlay={false} showControls={controls} provider="file" playbackRate={hint?0.5:1} replayToken={replayToken}/>;
+ const content=(expanded=false)=>current.type==='image'?(failedSource===current.content?<p role="alert" className="rounded-xl bg-amber-50 p-4">Không tải được ảnh {current.label||value.label}. {controls&&<button type="button" className="min-h-11 underline" onClick={()=>setFailedSource('')}>Tải lại ảnh</button>}</p>:<Image unoptimized width={640} height={640} src={current.content!} alt={current.label||value.label||'Tranh minh họa'} onError={()=>setFailedSource(current.content!)} className={`${compact&&!expanded?'h-28':'h-52'} mx-auto w-full object-contain`}/>):<VideoPlayer videoUrl={current.content!} title={current.label} autoPlay={false} showControls={controls} compact={compact&&!expanded} provider="file" playbackRate={hint?0.5:1} replayToken={replayToken}/>;
+ const ctrlClass=compact?'min-h-9 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-2':'min-h-11 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-2';
  return <div className="space-y-2">
   {value.technicalSample&&<p className="rounded bg-slate-100 p-2 text-xs font-semibold">Video kỹ thuật thử trình phát · không phải mẫu ký hiệu</p>}
-  {!zoom&&content()}
+  {!zoom&&content(false)}
   {controls&&<div className="flex flex-wrap items-center gap-2">
-   <button type="button" aria-label={`Phóng to ${value.label||'học liệu'}`} onClick={()=>setZoom(true)} className="min-h-11 rounded-lg border px-3 text-sm focus-visible:outline-2">＋ Phóng to</button>
-   {value.type==='video'&&<button type="button" disabled={!value.angles?.length} onClick={()=>setAngle(i=>(i+1)%((value.angles?.length||0)+1))} className="min-h-11 rounded-lg border px-3 text-sm disabled:opacity-50">{value.angles?.length?(angle?'Góc chính':'Đổi góc quay'):'Chưa có góc quay khác'}</button>}
+   <button type="button" aria-label={`Phóng to ${value.label||'học liệu'}`} onClick={()=>setZoom(true)} className={ctrlClass}>＋ Phóng to</button>
+   {value.type==='video'&&!!value.angles?.length&&<button type="button" onClick={()=>setAngle(i=>(i+1)%((value.angles?.length||0)+1))} className={ctrlClass}>{angle?'Góc chính':'Đổi góc quay'}</button>}
   </div>}
   {hint&&!base.highlightVideo&&value.type==='video'&&<p role="status" className="text-sm text-amber-800">Đang xem chậm 0.5×. Chưa có video khoanh vùng ngón tay cho mục này.</p>}
   {zoom&&<dialog ref={dialog} onCancel={()=>setZoom(false)} onClose={()=>setZoom(false)} aria-label={`Phóng to ${value.label||'học liệu'}`} className="fixed inset-0 m-auto max-h-[90vh] w-[min(94vw,900px)] overflow-auto rounded-2xl bg-white p-5 text-gray-900 shadow-2xl backdrop:bg-black/70">
-   <button autoFocus type="button" onClick={()=>{dialog.current?.close();setZoom(false);}} className="mb-4 min-h-11 rounded-xl border px-4">Đóng phóng to</button><div className="[&_img]:h-[60vh]">{content()}</div>
+   <button autoFocus type="button" onClick={()=>{dialog.current?.close();setZoom(false);}} className="mb-4 min-h-11 rounded-xl border px-4">Đóng phóng to</button><div className="[&_img]:h-[60vh]">{content(true)}</div>
   </dialog>}
  </div>;
 }

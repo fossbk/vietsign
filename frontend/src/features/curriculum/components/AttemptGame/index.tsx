@@ -1,22 +1,23 @@
 "use client";
 import React,{useState} from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {CurriculumActivity,CurriculumAttempt} from '@/domain/entities/Curriculum';
 import {useCurriculumAttempt,taskDone} from './useCurriculumAttempt';
-import {BucketBoard,button,FlipCards,MatchingBoard,MemoryBoard,QuizTask,SequenceTask,TaskSteps} from './GameViews';
+import {BucketBoard,button,FlipCards,MatchingBoard,MemoryBoard,primaryButton,QuizTask,SequenceTask,subtleButton,TaskSteps} from './GameViews';
 import {LearningItemRenderer} from './LearningItemRenderer';
 import {Recorder} from './Recorder';
 import {CompoundLearning} from './CompoundLearning';
 import {RecordingBoard} from './RecordingBoard';
 import {FeedbackPanel} from './FeedbackPanel';
-export interface AttemptGameProps {activityCode:string;activity?:CurriculumActivity;classPracticeId?:string;initialAttemptId?:string;onComplete?:()=>void}
+export interface AttemptGameProps {activityCode:string;activity?:CurriculumActivity;classPracticeId?:string;initialAttemptId?:string;onComplete?:()=>void;nextHref?:string;nextLabel?:string;backHref?:string;backLabel?:string}
 type Runtime=ReturnType<typeof useCurriculumAttempt>;
 export function AttemptGame(props:AttemptGameProps){
  const runtime=useCurriculumAttempt(props);
  if(!runtime.attempt)return <div className="space-y-4 p-8 text-center" role="status">{runtime.busy?'Đang tải phiên làm bài…':<><p role="alert">{runtime.error}</p><button type="button" className={button} onClick={()=>void runtime.reload()}>Thử lại</button></>}</div>;
- return <AttemptSession key={runtime.attempt.attemptId} runtime={runtime} attempt={runtime.attempt}/>;
+ return <AttemptSession key={runtime.attempt.attemptId} runtime={runtime} attempt={runtime.attempt} nextHref={props.nextHref} nextLabel={props.nextLabel} backHref={props.backHref} backLabel={props.backLabel}/>;
 }
-function AttemptSession({runtime,attempt}:{runtime:Runtime;attempt:CurriculumAttempt}){
+function AttemptSession({runtime,attempt,nextHref,nextLabel,backHref,backLabel}:{runtime:Runtime;attempt:CurriculumAttempt;nextHref?:string;nextLabel?:string;backHref?:string;backLabel?:string}){
  const rounds=attempt.config.rounds||[{id:'legacy',title:'Lượt 1',available:true,complete:attempt.config.tasks.every(t=>taskDone(attempt,t)),solved:false}];
  const [roundId,setRoundId]=useState(()=>rounds.find(r=>r.available&&!r.complete)?.id||rounds[0].id);
  const round=rounds.find(r=>r.id===roundId)||rounds[0];const index=rounds.indexOf(round);const tasks=attempt.config.tasks.filter(t=>(t.roundId||'legacy')===round.id);
@@ -35,29 +36,33 @@ function AttemptSession({runtime,attempt}:{runtime:Runtime;attempt:CurriculumAtt
   {attempt.isPreview&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Xem thử nội dung đang biên soạn. Kết quả thử được lưu riêng.</p>}
   {attempt.isPreview&&attempt.config.previewNavigation&&<><p role="note" className="rounded-xl bg-blue-50 p-3 text-sm">Chế độ xem nháp: giáo viên có thể đổi lượt để kiểm tra học liệu. Đây không phải điều kiện mở khóa dành cho học sinh.</p>{!!attempt.config.draftNotices?.length&&<details className="rounded-xl border border-amber-200 bg-amber-50 p-4"><summary className="min-h-11 cursor-pointer font-bold">Nội dung cần duyệt{attempt.config.sourcePackage?.phase?` · ${attempt.config.sourcePackage.phase}`:''}</summary><ul className="mt-2 list-disc space-y-2 pl-5">{attempt.config.draftNotices.map((notice,i)=><li key={i}>{notice}</li>)}</ul></details>}</>}
   {attempt.config.compound&&<CompoundLearning content={attempt.config.compound} taskIds={attempt.config.tasks.map(t=>t.id)}/>}
-  {runtime.updateAvailable&&<div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4"><p>Đã có nội dung nháp mới. Lượt đang mở vẫn giữ phiên bản cũ.</p><button type="button" className={`${button} mt-2`} disabled={busy} onClick={()=>void runtime.restart()}>Bắt đầu lượt với nội dung mới</button></div>}
+  {runtime.updateAvailable&&<div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4"><p className="font-medium text-blue-900">Đã có nội dung nháp mới. Lượt đang mở vẫn giữ phiên bản cũ.</p><button type="button" className={`${primaryButton} mt-2`} disabled={busy} onClick={()=>void runtime.restart()}>Bắt đầu lượt với nội dung mới</button></div>}
   <FeedbackPanel attempt={attempt} reload={()=>runtime.reload()}/>
   {runtime.error&&<div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800"><p>{runtime.error}</p><button type="button" className={`${button} mt-2`} disabled={busy} onClick={()=>void runtime.retry()}>Thử lại thao tác</button></div>}
   {busy&&<p role="status" className="text-sm">Đang lưu thao tác…</p>}
-  {attempt.result?<div className="space-y-5 rounded-2xl border bg-white p-7 text-center">
+  {attempt.result?<div className="space-y-5 rounded-2xl border bg-white p-7 text-center shadow-sm">
    <h3 className="text-2xl font-bold">{attempt.review?.status==='reviewed'?'Đã nhận xét đủ các mục':attempt.review?.status==='needs_revision'?'Có mục cần làm lại':attempt.review?.status==='resubmitted'?'Đã có lần nộp lại':attempt.result.reviewStatus==='pending_review'?'Đã nộp, đang chờ nhận xét':attempt.result.reviewStatus==='viewed_all'?'Đã xem đủ các thẻ':attempt.result.isCompleted?'Đã đạt yêu cầu':'Đã lưu lượt làm bài'}</h3>
-   {attempt.result.reviewStatus==='assessed'&&<p className="text-xl">Điểm: {attempt.result.score}</p>}
+   {attempt.result.reviewStatus==='assessed'&&<p className="text-xl font-semibold text-gray-800">Điểm: {attempt.result.score}</p>}
    {attempt.result.firstCorrect!==undefined&&game==='ChoiceQuizGame'&&<p>Đúng ngay lần đầu: {attempt.result.firstCorrect}/{attempt.result.required} mục. Kết quả sau thử lại được lưu riêng.</p>}
    {game==='MemoryCardGame'&&<p>Số lượt lật: {attempt.result.moves}</p>}
    {attempt.result.stars>0&&<p aria-label={`${attempt.result.stars} sao`} className="text-3xl">{'⭐'.repeat(attempt.result.stars)}</p>}
    {attempt.recording&&<RecordingBoard attempt={attempt} tasks={attempt.config.tasks} busy={busy} send={send} fixture={false}/>}
-   {runtime.canRestart&&<button type="button" className={button} disabled={busy} onClick={()=>void runtime.restart()}>Chơi lượt mới</button>}
-  </div>:<>
-   <div className="space-y-2"><p className="font-bold" aria-label="Tiến độ hoạt động">Đã làm {answered}/{attempt.config.tasks.length} mục · Lượt {index+1}/{rounds.length}</p><progress aria-label="Tiến độ các mục" value={answered} max={attempt.config.tasks.length} className="h-3 w-full accent-emerald-600"/></div>
-   <nav aria-label="Các lượt chơi" className="flex flex-wrap gap-2">{rounds.map((r,i)=><button type="button" key={r.id} className={`${button} ${r.id===round.id?'bg-primary-100 ring-2 ring-primary-500':''}`} disabled={busy||!r.available} aria-current={r.id===round.id?'step':undefined} onClick={()=>setRoundId(r.id)}>{r.complete?'✓ ':!r.available?'🔒 ':''}Lượt {i+1} · {r.title}</button>)}</nav>
-   <div key={`${attempt.attemptId}:${round.id}`} className="rounded-2xl border bg-white p-3 sm:p-5">{view}</div>
-   {last?.correct===true&&<p role="status" className="font-bold text-emerald-700">✓ {last.eventKind==='view'?'Đã ghi nhận xem thẻ. Đây là tiến độ xem, chưa phải đánh giá kỹ năng.':'Đúng rồi!'}</p>}
-   {last?.correct===false&&<p role="status" className="font-bold text-amber-800">{last.exhausted?'Đã hết lượt thử cho mục này.':'Chưa đúng, hãy thử lại.'}</p>}
-   <div className="flex flex-wrap justify-between gap-3">
-    {runtime.canRestart&&<button type="button" className={button} disabled={busy} onClick={()=>void runtime.restart()}>Bắt đầu lượt làm mới</button>}
-    {index<rounds.length-1&&<button type="button" className={button} disabled={busy||!round.complete||!rounds[index+1].available} onClick={()=>setRoundId(rounds[index+1].id)}>Sang lượt tiếp theo →</button>}
+   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+    {runtime.canRestart&&<button type="button" className={nextHref?button:primaryButton} disabled={busy} onClick={()=>void runtime.restart()}>Chơi lượt mới</button>}
+    {nextHref&&<Link href={nextHref} className={`${primaryButton} inline-flex items-center justify-center`}>{nextLabel||'Hoạt động tiếp theo'} →</Link>}
+    <Link href={backHref||(attempt.review?.practiceId?`/curriculum/class-practice/${attempt.review.practiceId}`:'/curriculum')} className={`${subtleButton} inline-flex items-center justify-center`}>{backLabel||(attempt.review?.practiceId?'Về thực hành lớp':'Về chương trình ký hiệu')}</Link>
    </div>
-   <button type="button" className={`${button} w-full bg-primary-50`} disabled={busy||!allDone} onClick={()=>void runtime.submit()}>Lưu kết quả hoạt động</button>
+  </div>:<>
+   <div className="space-y-2"><p className="font-bold text-gray-800" aria-label="Tiến độ hoạt động">Đã làm {answered}/{attempt.config.tasks.length} mục · Lượt {index+1}/{rounds.length}</p><progress aria-label="Tiến độ các mục" value={answered} max={attempt.config.tasks.length} className="h-3 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-gray-100 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary-600"/></div>
+   <nav aria-label="Các lượt chơi" className="flex flex-wrap gap-2">{rounds.map((r,i)=><button type="button" key={r.id} className={r.id===round.id?primaryButton:r.available?button:subtleButton} disabled={busy||!r.available} aria-current={r.id===round.id?'step':undefined} onClick={()=>setRoundId(r.id)}>{r.complete?'✓ ':!r.available?'🔒 ':''}Lượt {i+1} · {r.title}</button>)}</nav>
+   <div key={`${attempt.attemptId}:${round.id}`} className="rounded-2xl border bg-white p-3 sm:p-5 shadow-sm">{view}</div>
+   {last?.correct===true&&<p role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 font-bold text-emerald-700">✓ {last.eventKind==='view'?'Đã ghi nhận xem thẻ. Đây là tiến độ xem, chưa phải đánh giá kỹ năng.':'Đúng rồi!'}</p>}
+   {last?.correct===false&&<p role="status" className="rounded-xl bg-amber-50 px-4 py-2.5 font-bold text-amber-800">{last.exhausted?'Đã hết lượt thử cho mục này.':'Chưa đúng, hãy thử lại.'}</p>}
+   <div className="flex flex-wrap justify-between gap-3">
+    {runtime.canRestart&&<button type="button" className={subtleButton} disabled={busy} onClick={()=>void runtime.restart()}>Bắt đầu lượt làm mới</button>}
+    {index<rounds.length-1&&<button type="button" className={round.complete&&rounds[index+1].available?primaryButton:button} disabled={busy||!round.complete||!rounds[index+1].available} onClick={()=>setRoundId(rounds[index+1].id)}>Sang lượt tiếp theo →</button>}
+   </div>
+   <button type="button" className={`${allDone?primaryButton:button} w-full`} disabled={busy||!allDone} onClick={()=>void runtime.submit()}>Lưu kết quả hoạt động</button>
   </>}
  </section>;
 }

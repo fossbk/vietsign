@@ -15,8 +15,8 @@ function loadYouTube(){
  });
  return youtubeReady;
 }
-interface Props {videoUrl:string;title?:string;autoPlay?:boolean;loop?:boolean;showControls?:boolean;className?:string;aspectRatio?:string;height?:string;playbackRate?:number;replayToken?:number;provider?:'file'|'youtube'|'lookup'}
-export function CurriculumMediaPlayer({videoUrl,title,autoPlay=true,loop=true,showControls=true,className='',aspectRatio='16/9',height,playbackRate=1,replayToken=0,provider}:Props){
+interface Props {videoUrl:string;title?:string;autoPlay?:boolean;loop?:boolean;showControls?:boolean;compact?:boolean;className?:string;aspectRatio?:string;height?:string;playbackRate?:number;replayToken?:number;provider?:'file'|'youtube'|'lookup'}
+export function CurriculumMediaPlayer({videoUrl,title,autoPlay=true,loop=true,showControls=true,compact=false,className='',aspectRatio='16/9',height,playbackRate=1,replayToken=0,provider}:Props){
  const id=useId(),video=useRef<HTMLVideoElement>(null),host=useRef<HTMLDivElement>(null),youtube=useRef<YTPlayer|null>(null);
  const [error,setError]=useState(''),[speed,setSpeed]=useState(playbackRate),[ready,setReady]=useState(false),[supported,setSupported]=useState<number[]>([0.5,1,1.5,2]);
  const youtubeId=videoUrl?.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/)?.[1];
@@ -52,13 +52,13 @@ export function CurriculumMediaPlayer({videoUrl,title,autoPlay=true,loop=true,sh
  if(image)return <div className={`flex items-center justify-center rounded-xl bg-white ${className}`} style={{height,aspectRatio:height?undefined:aspectRatio}}><Image unoptimized width={640} height={480} src={videoUrl} alt={title||'Minh họa'} className="h-full w-full object-contain"/></div>;
  if(!videoUrl)return <p role="status" className="rounded-xl bg-amber-50 p-4">Chưa có video mẫu.</p>;
  return <div className={`overflow-hidden rounded-2xl bg-gray-900 text-white ${className}`}>
-  <div style={{height,aspectRatio:height?undefined:aspectRatio,minHeight:youtubeId?200:undefined}}>
+  <div style={{height,aspectRatio:height?undefined:aspectRatio,minHeight:youtubeId?(compact?140:200):undefined}}>
    {youtubeId?<div ref={host} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full"/>:<video key={videoUrl} ref={video} src={videoUrl} title={title} className="h-full w-full object-contain" autoPlay={autoPlay} muted playsInline loop={loop} controls={showControls} onPlay={claim} onLoadedMetadata={()=>{if(video.current)video.current.playbackRate=speedRef.current;setReady(true);setError('');}} onError={()=>setError('Không tải được video mẫu. Hãy kiểm tra học liệu.')}/>}
   </div>
   {error&&<p role="alert" className="p-3 text-sm text-amber-100">{error}</p>}
-  {showControls&&<div className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-   <button type="button" disabled={!!youtubeId&&!ready} onClick={replay} className="min-h-11 rounded-lg border border-white/50 px-3 focus-visible:outline-2">↻ Xem lại</button>
-   <label className="flex items-center gap-2">Tốc độ phát<select aria-label="Tốc độ phát" value={speed} onChange={e=>{const rate=Number(e.target.value);setSpeed(rate);if(video.current)video.current.playbackRate=rate;youtube.current?.setPlaybackRate(rate);}} className="min-h-11 rounded-lg bg-gray-800 p-2">{[0.5,1,1.5,2].map(n=><option disabled={!!youtubeId&&!supported.includes(n)} key={n} value={n}>{n}×</option>)}</select></label>
+  {showControls&&<div className={compact?'flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 text-xs':'flex flex-wrap items-center gap-3 px-3 py-2 text-sm'}>
+   <button type="button" disabled={!!youtubeId&&!ready} onClick={replay} className={compact?'min-h-9 rounded-lg border border-white/40 px-2.5 py-1 hover:bg-white/10 focus-visible:outline-2':'min-h-11 rounded-lg border border-white/50 px-3 hover:bg-white/10 focus-visible:outline-2'}>↻ Xem lại</button>
+   <label className="flex items-center gap-2">{!compact&&<span>Tốc độ phát</span>}<select aria-label="Tốc độ phát" value={speed} onChange={e=>{const rate=Number(e.target.value);setSpeed(rate);if(video.current)video.current.playbackRate=rate;youtube.current?.setPlaybackRate(rate);}} className={compact?'min-h-9 rounded-lg bg-gray-800 px-2 py-1':'min-h-11 rounded-lg bg-gray-800 p-2'}>{[0.5,1,1.5,2].map(n=><option disabled={!!youtubeId&&!supported.includes(n)} key={n} value={n}>{n}×</option>)}</select></label>
    {youtubeId&&ready&&!supported.includes(0.5)&&<span>Video này chưa hỗ trợ 0.5×.</span>}
   </div>}
  </div>;

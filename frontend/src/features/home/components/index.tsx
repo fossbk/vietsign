@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useSelector } from "react-redux";
+import Image from "next/image";
 import {
   BookOpen,
   Gamepad2,
@@ -9,15 +10,28 @@ import {
   TrendingUp,
   Clock,
   Award,
-  GraduationCap,
 } from "lucide-react";
 import Link from "next/link";
 import { fetchAllCourses } from "@/services/learnService";
 import { SelfLearnCourse } from "@/data/selfLearnData";
 
+interface HomeCourseCard extends SelfLearnCourse {
+  themeColor: string;
+  lightColor: string;
+  textColor: string;
+  badgeColor: string;
+  progressColor: string;
+  lastUpdated: string;
+}
+
 export const Home: React.FC = () => {
-  const user = useSelector((state: any) => state.admin.user);
-  const [coursesInProgress, setCoursesInProgress] = useState<any[]>([]);
+  const user = useSelector(
+    (state: { admin?: { user?: { name?: string } | null } }) =>
+      state.admin?.user,
+  );
+  const [coursesInProgress, setCoursesInProgress] = useState<HomeCourseCard[]>(
+    [],
+  );
 
   useEffect(() => {
     const loadCourses = async () => {
@@ -62,10 +76,13 @@ export const Home: React.FC = () => {
 
         const inProgress = coursesWithProgress
           .filter(
-            (course: any) =>
+            (course: HomeCourseCard) =>
               course.progress !== undefined && course.progress > 0,
           )
-          .sort((a: any, b: any) => (b.progress || 0) - (a.progress || 0))
+          .sort(
+            (a: HomeCourseCard, b: HomeCourseCard) =>
+              (b.progress || 0) - (a.progress || 0),
+          )
           .slice(0, 2);
 
         setCoursesInProgress(inProgress);
@@ -79,25 +96,26 @@ export const Home: React.FC = () => {
   return (
     <div className="space-y-8 font-sans">
       {/* Welcome Section */}
-      <div className="bg-[#00875A] text-white p-8 rounded-3xl shadow-sm relative overflow-hidden">
-        {/* Decorative circles */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/3 blur-3xl"></div>
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/5 rounded-full translate-y-1/2 -translate-x-1/4 blur-2xl"></div>
-
-        <div className="relative z-10">
-          <div className="flex items-center gap-2 mb-2">
+      <div className="bg-white border border-gray-100 px-4 py-5 sm:px-8 sm:py-6 md:px-10 md:py-7 rounded-3xl shadow-sm relative overflow-hidden">
+        <div className="flex flex-col items-center justify-center gap-3">
+          <div className="w-full max-w-4xl mx-auto">
+            <Image
+              src="/images/logo/cung-hoc-ngon-ngu-ki-hieu.jpg"
+              alt="Cùng học Ngôn ngữ kí hiệu"
+              width={1024}
+              height={341}
+              unoptimized
+              priority
+              className="w-full h-auto max-h-[260px] object-contain mx-auto mix-blend-multiply"
+            />
+          </div>
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary-50 border border-primary-100 text-primary-800 text-xs sm:text-sm font-medium">
             <span>👋</span>
-            <span className="text-[#8cd2ba] text-sm font-medium">
-              Xin chào!
+            <span>
+              Chào mừng trở lại,{" "}
+              <strong className="font-bold">{user?.name || "Linh K"}</strong>!
             </span>
           </div>
-          <h1 className="text-3xl md:text-4xl font-bold mb-3">
-            Chào mừng trở lại, {user?.name || "Linh K"}!
-          </h1>
-          <p className="text-[#e6f4ef] max-w-lg">
-            Tiếp tục hành trình học ngôn ngữ ký hiệu với các công cụ tương tác
-            của chúng tôi.
-          </p>
         </div>
       </div>
 

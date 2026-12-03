@@ -55,7 +55,7 @@ export function RecordingTask({attemptId,task,disabled,fixture,send,submission}:
  return <div className="space-y-4"><p className="font-bold">Mục tiêu quay: {task.label||task.id}</p><SubmittedRecording attemptId={attemptId} submission={submission}/>
   <p>Quay tối đa {maxSeconds} giây · tối đa {Math.floor(maxBytes/1024/1024)} MB.</p>
   {restoring&&<p role="status">Đang khôi phục video nháp…</p>}
-  <video ref={live} title="Camera xem trước" autoPlay muted playsInline className="aspect-video w-full rounded-2xl bg-gray-900 object-contain"/>
+  <video ref={live} title="Camera xem trước" autoPlay muted playsInline className={recording||opening?'aspect-video w-full rounded-2xl bg-gray-900 object-contain':'hidden'}/>
   {recording&&<p role="status">Đang quay {seconds} giây</p>}{url&&!recording&&<VideoPlayer title={`Video đã quay cho ${task.label||task.id}`} videoUrl={url} autoPlay={false} loop={false} provider="file"/>}
   {draft&&!recording&&!fixture&&<p role="status">{saving?'Đang lưu video nháp…':draft.uploadedId?'Video đã tải lên, chưa ghi nhận nộp mục.':'Có video nháp trên thiết bị, chưa nộp.'}</p>}
   {submission?.uploadId&&!draft&&<p>Bạn có thể quay bản thay thế trước khi lưu kết quả hoạt động. Bản cũ vẫn được giữ.</p>}

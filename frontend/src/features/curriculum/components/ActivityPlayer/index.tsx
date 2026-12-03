@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Loader2, AlertCircle } from "lucide-react";
 import CurriculumModel, { CurriculumActivity, CurriculumLesson } from "@/domain/entities/Curriculum";
+import type { AttemptGameProps } from "../AttemptGame";
 import {
   FlipCardViewer,
   LineMatchingGame,
@@ -15,6 +16,17 @@ import {
   SequenceOrderGame,
   VideoPracticeRecorder,
 } from "../index";
+
+const GAME_COMPONENTS: Record<string, React.ComponentType<AttemptGameProps>> = {
+  FlipCardViewer,
+  LineMatchingGame,
+  ChoiceQuizGame,
+  JigsawPuzzleGame,
+  BucketDropGame,
+  MemoryCardGame,
+  SequenceOrderGame,
+  VideoPracticeRecorder,
+};
 
 export function ActivityPlayer() {
   const params = useParams();
@@ -92,30 +104,26 @@ export function ActivityPlayer() {
 
   // Render game component dynamically
   const renderGame = () => {
-    switch (activity.game_type) {
-      case "FlipCardViewer":
-        return <FlipCardViewer key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "LineMatchingGame":
-        return <LineMatchingGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "ChoiceQuizGame":
-        return <ChoiceQuizGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "JigsawPuzzleGame":
-        return <JigsawPuzzleGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "BucketDropGame":
-        return <BucketDropGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "MemoryCardGame":
-        return <MemoryCardGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "SequenceOrderGame":
-        return <SequenceOrderGame key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      case "VideoPracticeRecorder":
-        return <VideoPracticeRecorder key={activityCode} activityCode={activityCode} activity={activity} onComplete={handleComplete} />;
-      default:
-        return (
-          <div className="p-8 text-center text-gray-500 bg-white rounded-3xl border">
-            Hoạt động này thuộc loại trò chơi chưa hỗ trợ: <b>{activity.game_type}</b>
-          </div>
-        );
+    const GameComponent = GAME_COMPONENTS[activity.game_type];
+    if (!GameComponent) {
+      return (
+        <div className="p-8 text-center text-gray-500 bg-white rounded-3xl border">
+          Hoạt động này thuộc loại trò chơi chưa hỗ trợ: <b>{activity.game_type}</b>
+        </div>
+      );
     }
+    return (
+      <GameComponent
+        key={activityCode}
+        activityCode={activityCode}
+        activity={activity}
+        onComplete={handleComplete}
+        nextHref={nextActivity ? `/curriculum/${lessonCode}/${nextActivity.activity_code}` : undefined}
+        nextLabel={nextActivity ? "Hoạt động tiếp theo" : undefined}
+        backHref="/curriculum"
+        backLabel="Về danh sách bài học"
+      />
+    );
   };
 
   return (
@@ -140,7 +148,7 @@ export function ActivityPlayer() {
               {lesson?.title || lessonCode}
             </span>
             <span className="text-gray-300">/</span>
-            <span className="text-primary-600 font-bold truncate max-w-[200px]">
+            <span className="text-primary-600 font-bold truncate max-w-[200px] md:max-w-md">
               {activity.title}
             </span>
           </div>

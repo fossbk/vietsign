@@ -1,15 +1,11 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import Image from "next/image";
 
 export const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const pathname = usePathname();
-
-  const isActive = (path: string) => pathname === path;
 
   return (
     <header className="fixed w-full z-50 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-sm transition-all duration-300">
@@ -17,22 +13,16 @@ export const Header: React.FC = () => {
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <div className="flex-shrink-0 flex items-center gap-2">
-            <Link href="/" className="flex items-center gap-3 group mr-2">
-              <div className="w-10 h-10 relative group-hover:scale-105 transition-transform">
-                <Image
-                  src="/icon.svg"
-                  alt="VietSignSchool Logo"
-                  width={40}
-                  height={40}
-                  className="object-contain"
-                />
-              </div>
-              <div className="hidden sm:block">
-                <span className="font-bold text-xl text-gray-900 tracking-tight">
-                  VietSign<span className="text-primary-600">School</span>
-                </span>
-                <p className="text-xs text-gray-500 -mt-1">Ngôn ngữ ký hiệu</p>
-              </div>
+            <Link href="/" className="flex items-center group mr-2 shrink-0">
+              <Image
+                src="/images/logo/cung-hoc-ngon-ngu-ki-hieu.jpg"
+                alt="Cùng học Ngôn ngữ kí hiệu"
+                width={1024}
+                height={341}
+                unoptimized
+                priority
+                className="h-9 sm:h-11 w-auto object-contain mix-blend-multiply group-hover:scale-[1.02] transition-transform"
+              />
             </Link>
           </div>
 
