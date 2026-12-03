@@ -22,8 +22,8 @@ test('M1: isolated MySQL migration, scoring, concurrency, access and compatibili
  const access=require('../src/features/curriculum/services/curriculumAccess.service');
  try {
   const [existing]=await db.query('SHOW TABLES');assert.equal(existing.length,0,'Use an empty disposable database');
-  await db.query(`CREATE TABLE user(user_id BIGINT PRIMARY KEY,code VARCHAR(30),is_deleted TINYINT DEFAULT 0);
-   INSERT INTO user VALUES(1,'STUDENT',0),(2,'STUDENT',0),(3,'TEACHER',0),(4,'TEACHER',0),(5,'ADMIN',0);
+  await db.query(`CREATE TABLE user(user_id BIGINT PRIMARY KEY,code VARCHAR(30),is_deleted TINYINT DEFAULT 0,status VARCHAR(20) DEFAULT 'active');
+   INSERT INTO user(user_id,code,is_deleted) VALUES(1,'STUDENT',0),(2,'STUDENT',0),(3,'TEACHER',0),(4,'TEACHER',0),(5,'ADMIN',0);
    CREATE TABLE class_room(class_room_id BIGINT PRIMARY KEY,is_active TINYINT);
    CREATE TABLE class_student(class_room_id BIGINT,user_id BIGINT,status VARCHAR(20));
    CREATE TABLE class_teacher(class_room_id BIGINT,user_id BIGINT);
