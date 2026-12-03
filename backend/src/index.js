@@ -40,7 +40,7 @@ const path = require("path");
 const fs = require("fs");
 
 const streamUploadedObject = async (req, res, objectKey) => {
-  try { await require('./features/curriculum/services/curriculumVideo.service').guardLegacy(req,res,objectKey); }
+  try { await require('./features/curriculum/services/curriculumVideo.service').guardLegacy(req,res,objectKey); await require('./features/teaching-management/services/practiceMedia.service').guardLegacy(req,res,objectKey); }
   catch(e) { return res.status(e.status || 403).json({message:e.message}); }
   if(res.headersSent) return;
   const localPath = path.join(__dirname, "../uploads", objectKey);
@@ -51,7 +51,7 @@ const streamUploadedObject = async (req, res, objectKey) => {
     const resolved = fs.realpathSync(localPath);
     const relative = path.relative(root, resolved);
     if (relative.startsWith('..') || path.isAbsolute(relative)) return res.sendStatus(403);
-    try { await require('./features/curriculum/services/curriculumVideo.service').guardLegacy(req,res,relative.split(path.sep).join('/')); }
+    try { await require('./features/curriculum/services/curriculumVideo.service').guardLegacy(req,res,relative.split(path.sep).join('/')); await require('./features/teaching-management/services/practiceMedia.service').guardLegacy(req,res,relative.split(path.sep).join('/')); }
     catch(e) { return res.status(e.status || 403).json({message:e.message}); }
     if(res.headersSent) return;
     return res.sendFile(resolved);
@@ -137,6 +137,7 @@ async function startServer() {
   }
 
   if (process.env.CURRICULUM_AI_WORKER_ENABLED === 'true') startCurriculumAiWorker();
+  if (process.env.PRACTICE_AI_WORKER_ENABLED !== 'false') require('./features/teaching-management/services/practiceAi.service').start();
   app.listen(PORT, () => console.log(`Server is running on port ${PORT}`));
 }
 startServer().catch(error => {

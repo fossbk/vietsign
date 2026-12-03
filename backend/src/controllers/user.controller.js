@@ -1,7 +1,7 @@
 const db = require("../db");
 const services = require("../services/user.services");
-const bcrypt = require("bcrypt");
-const { hashPassword, verifyPassword } = require("../utils/password");
+const { verifyPassword } = require("../utils/password");
+const security = require('../services/accountSecurity.service');
 const { revokeToken } = require("../services/tokenRevocation.service");
 
 
@@ -143,53 +143,10 @@ async function createStudent(req, res) {
 
 async function changePassword(req, res) {
   try {
-    const userId = req.user?.user_id;
     const { currentPassword, newPassword } = req.body || {};
-
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({
-        message: "Mật khẩu hiện tại và mật khẩu mới là bắt buộc",
-      });
-    }
-    if (String(newPassword).length < 6) {
-      return res.status(400).json({
-        message: "Mật khẩu mới phải có ít nhất 6 ký tự",
-      });
-    }
-    if (currentPassword === newPassword) {
-      return res.status(400).json({
-        message: "Mật khẩu mới phải khác mật khẩu hiện tại",
-      });
-    }
-
-    const [rows] = await db.query(
-      "SELECT password, is_oauth2 FROM `user` WHERE user_id = ? AND is_deleted = 0 LIMIT 1",
-      [userId],
-    );
-    if (rows.length === 0) {
-      return res.status(404).json({ message: "Không tìm thấy tài khoản" });
-    }
-    if (rows[0].is_oauth2 && !rows[0].password) {
-      return res.status(400).json({
-        message: "Tài khoản đăng nhập liên kết chưa thiết lập mật khẩu",
-      });
-    }
-    if (!(await verifyPassword(currentPassword, rows[0].password))) {
-      return res.status(400).json({ message: "Mật khẩu hiện tại không đúng" });
-    }
-
-    const hashedPassword = await hashPassword(newPassword);
-    await db.query(
-      `UPDATE \`user\`
-       SET password = ?, modified_by = ?, modified_date = NOW()
-       WHERE user_id = ? AND is_deleted = 0`,
-      [hashedPassword, req.user?.email || "self", userId],
-    );
-
-    return res.json({ success: true, message: "Đổi mật khẩu thành công" });
+    return res.json(await security.changePassword(req.user.user_id,currentPassword,newPassword));
   } catch (error) {
-    console.error("changePassword error:", error);
-    return res.status(500).json({ message: "Lỗi server", error: error.message });
+    return res.status(error.status || 500).json({ message:error.status ? error.message : 'Không thể đổi mật khẩu' });
   }
 }
 
@@ -212,7 +169,7 @@ async function deleteOwnAccount(req, res) {
       return res.status(400).json({ message: "Mật khẩu xác nhận không đúng" });
     }
 
-    await services.deleteUser(userId, req.user?.email || "self");
+    await services.deleteUser(userId, req.user?.email || "self", userId, true);
     await revokeToken(req.authToken, req.user);
     return res.json({ success: true, message: "Tài khoản đã được xóa" });
   } catch (error) {
@@ -248,7 +205,7 @@ async function getStudents(req, res) {
       limit,
       q,
       organization_id: orgId,
-    });
+    }, req.user.user_id);
     return res.json(data);
   } catch (err) {
     const status = err.status || 500;
@@ -259,7 +216,7 @@ async function getStudents(req, res) {
 async function getStudentById(req, res) {
   try {
     const id = req.params.id;
-    const student = await services.getStudentById(id);
+    const student = await services.getStudentById(id, req.user.user_id);
     return res.json({ student });
   } catch (err) {
     const status = err.status || 500;
@@ -272,7 +229,7 @@ async function updateStudent(req, res) {
     const id = req.params.id;
     const body = req.body || {};
     const modifiedBy = req.user?.email || "anonymousUser";
-    const updated = await services.updateStudent(id, body, modifiedBy);
+    const updated = await services.updateStudent(id, body, modifiedBy, req.user.user_id);
     return res.json({
       message: "Student updated successfully",
       student: updated,
@@ -287,7 +244,7 @@ async function deleteStudent(req, res) {
   try {
     const id = req.params.id;
     const modifiedBy = req.user?.email || "anonymousUser";
-    const result = await services.deleteStudent(id, modifiedBy);
+    const result = await services.deleteStudent(id, modifiedBy, req.user.user_id);
     return res.json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -299,7 +256,7 @@ async function deleteUser(req, res) {
   try {
     const id = req.params.id;
     const modifiedBy = req.user?.email || "anonymousUser";
-    const result = await services.deleteUser(id, modifiedBy);
+    const result = await services.deleteUser(id, modifiedBy, req.user.user_id);
     return res.json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -335,7 +292,7 @@ async function viewVocabulary(req, res) {
 async function getStudentLearningProgress(req, res) {
   try {
     const studentId = req.user?.user_id;
-    const result = await services.getStudentLearningProgress(studentId);
+    const result = await services.getStudentLearningProgress(studentId, req.user.user_id);
     return res.json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -349,7 +306,7 @@ async function getUserStatistics(req, res) {
     if (!studentId) {
       return res.status(400).json({ message: "userId is required" });
     }
-    const result = await services.getStudentLearningProgress(studentId);
+    const result = await services.getStudentLearningProgress(studentId, req.user.user_id);
     return res.json({
       statistics: result,
       lessonViews: result.lessonViews,
@@ -367,7 +324,7 @@ async function createTeacher(req, res) {
   try {
     const payload = req.body || {};
     const createdBy = req.user?.email || "anonymousUser";
-    const result = await services.createTeacher(payload, createdBy);
+    const result = await services.createTeacher(payload, createdBy, req.user.user_id);
     return res.status(201).json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -385,7 +342,7 @@ async function getTeachers(req, res) {
       limit,
       q,
       organization_id: orgId,
-    });
+    }, req.user.user_id);
     return res.json(data);
   } catch (err) {
     const status = err.status || 500;
@@ -396,7 +353,7 @@ async function getTeachers(req, res) {
 async function getTeacherById(req, res) {
   try {
     const id = req.params.id;
-    const teacher = await services.getTeacherById(id);
+    const teacher = await services.getTeacherById(id, req.user.user_id);
     return res.json({ teacher });
   } catch (err) {
     const status = err.status || 500;
@@ -409,7 +366,7 @@ async function updateTeacher(req, res) {
     const id = req.params.id;
     const body = req.body || {};
     const modifiedBy = req.user?.email || "anonymousUser";
-    const updated = await services.updateTeacher(id, body, modifiedBy);
+    const updated = await services.updateTeacher(id, body, modifiedBy, req.user.user_id);
     return res.json({
       message: "Teacher updated successfully",
       teacher: updated,
@@ -424,7 +381,7 @@ async function deleteTeacher(req, res) {
   try {
     const id = req.params.id;
     const modifiedBy = req.user?.email || "anonymousUser";
-    const result = await services.deleteTeacher(id, modifiedBy);
+    const result = await services.deleteTeacher(id, modifiedBy, req.user.user_id);
     return res.json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -443,7 +400,7 @@ async function getUsers(req, res) {
       q,
       organization_id: orgId,
       role,
-    });
+    }, req.user.user_id);
     return res.json(data);
   } catch (err) {
     const status = err.status || 500;
@@ -453,7 +410,7 @@ async function getUsers(req, res) {
 async function getUserById(req, res) {
   try {
     const includeDeleted = req.query.includeDeleted === "true";
-    const data = await services.getUserById(req.params.id, { includeDeleted });
+    const data = await services.getUserById(req.params.id, { includeDeleted }, req.user.user_id);
     return res.json(data);
   } catch (err) {
     const status = err.status || 500;
@@ -465,7 +422,7 @@ async function createUser(req, res) {
   try {
     const payload = req.body || {};
     const createdBy = req.user?.email || "anonymousUser";
-    const result = await services.createUser(payload, createdBy);
+    const result = await services.createUser(payload, createdBy, req.user.user_id);
     return res.status(201).json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -477,7 +434,7 @@ async function updateUser(req, res) {
   try {
     const payload = req.body || {};
     const modifiedBy = req.user?.email || "anonymousUser";
-    const result = await services.updateUser(req.params.id, payload, modifiedBy);
+    const result = await services.updateUser(req.params.id, payload, modifiedBy, req.user.user_id);
     return res.status(200).json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -492,7 +449,7 @@ async function changeUserRole(req, res) {
     if (!role) {
       return res.status(400).json({ message: "Role is required" });
     }
-    const result = await services.changeUserRole(req.params.id, role, modifiedBy);
+    const result = await services.changeUserRole(req.params.id, role, modifiedBy, req.user.user_id);
     return res.status(200).json(result);
   } catch (err) {
     const status = err.status || 500;
@@ -503,34 +460,10 @@ async function changeUserRole(req, res) {
 // PUT /users/:id/reset-password — Admin đặt lại mật khẩu cho người dùng bất kỳ
 async function resetUserPassword(req, res) {
   try {
-    const targetId = req.params.id;
-    const { newPassword } = req.body || {};
-
-    if (!newPassword || newPassword.trim().length < 6) {
-      return res
-        .status(400)
-        .json({ message: "Mật khẩu mới phải có ít nhất 6 ký tự" });
-    }
-
-    // Kiểm tra user tồn tại
-    const [rows] = await db.query(
-      "SELECT user_id FROM `user` WHERE user_id = ? AND is_deleted = 0 LIMIT 1",
-      [targetId],
-    );
-    if (rows.length === 0) {
-      return res.status(404).json({ message: "Không tìm thấy người dùng" });
-    }
-
-    const hashed = await bcrypt.hash(newPassword.trim(), 10);
-    await db.query(
-      "UPDATE `user` SET password = ?, modified_by = ?, modified_date = NOW() WHERE user_id = ?",
-      [hashed, req.user?.email || "admin", targetId],
-    );
-
-    return res.json({ success: true, message: "Đặt lại mật khẩu thành công" });
-  } catch (err) {
-    console.error("resetUserPassword error:", err);
-    return res.status(500).json({ message: "Lỗi server", error: err.message });
+    const result = await services.resetUserPassword(req.params.id, req.body?.newPassword, req.user.user_id);
+    return res.json(result);
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.message || "Password reset failed" });
   }
 }
 

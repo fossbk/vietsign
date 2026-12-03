@@ -1,0 +1,358 @@
+{
+  "runId": "08f165eb7fc400ff",
+  "mode": "development",
+  "createdAt": "2026-12-02T15:51:15.792Z",
+  "commit": "28ce10a72a2153e47041c9ead78ae4228d2e6ab6",
+  "sourceManifestSha256": "2dcc06a3f20f08671d877d5c88104f477ee879deaa3a7b66aecc9f7a72be1d53",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "passed": 27,
+    "failed": 2
+  },
+  "tests": [
+    {
+      "title": "LIFE-01 @api inactive status blocks login and an existing session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 276
+    },
+    {
+      "title": "LIFE-02 @api separate logins have independent tokens; logout revokes only one",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 206
+    },
+    {
+      "title": "LIFE-03 @api password change hashes new password and revokes all old sessions",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 413
+    },
+    {
+      "title": "LIFE-04 @api wrong current password and invalid new passwords leave credentials intact",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 317
+    },
+    {
+      "title": "LIFE-05 @api concurrent password changes cannot both accept the old password",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 412
+    },
+    {
+      "title": "LIFE-06 @api admin reset revokes the target previous session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 352
+    },
+    {
+      "title": "LIFE-07 @api forgot-password has identical responses for known, unknown and disabled accounts",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 145
+    },
+    {
+      "title": "LIFE-08 @api forgot-password sends a trusted-origin link and stores only a token hash",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 266
+    },
+    {
+      "title": "LIFE-09 @api recovery changes password, revokes sessions and consumes the link once",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 519
+    },
+    {
+      "title": "LIFE-10 @api expired recovery link cannot change the password",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 320
+    },
+    {
+      "title": "LIFE-11 @api concurrent recovery attempts consume the token only once",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 369
+    },
+    {
+      "title": "LIFE-12 @api resending a recovery email supersedes the previous link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 456
+    },
+    {
+      "title": "LIFE-13 @api self password change invalidates outstanding recovery links",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 485
+    },
+    {
+      "title": "LIFE-13 @api admin password change invalidates outstanding recovery links",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 427
+    },
+    {
+      "title": "LIFE-14 @api a link sent to an old email cannot reset after profile email changes",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 380
+    },
+    {
+      "title": "LIFE-15 @api invalid reset input does not consume a valid recovery link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 371
+    },
+    {
+      "title": "LIFE-16 @api recovery rate limits unknown emails too and ignores spoofed forwarding headers",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 29
+    },
+    {
+      "title": "LIFE-17 @api SMTP failure rolls back new token and preserves the previous valid link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1591
+    },
+    {
+      "title": "LIFE-18 @api legacy access tokens work until password rotation but purpose-specific tickets never authenticate",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 342
+    },
+    {
+      "title": "LIFE-19 @api malformed login inputs return validation errors",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 19
+    },
+    {
+      "title": "LIFE-20 @api password change ignores a forged target user ID",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 520
+    },
+    {
+      "title": "LIFE-21 @api recovery link cannot reactivate a now inactive account",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 273
+    },
+    {
+      "title": "LIFE-21 @api recovery link cannot reactivate a now deleted account",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 268
+    },
+    {
+      "title": "LIFE-22 @api session migration is repeatable and does not restore revoked sessions",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 355
+    },
+    {
+      "title": "LIFE-UI-01 @ui forgot-password email leads to reset and a real login; reused link is rejected",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 6941
+    },
+    {
+      "title": "LIFE-UI-02 @ui self password change clears browser session and supports new login",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 14713
+    },
+    {
+      "title": "LIFE-UI-03 @ui wrong current password is shown inside the modal and keeps the draft",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 13739
+    },
+    {
+      "title": "LIFE-UI-04 @ui inactive account cannot enter the application",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 689
+    },
+    {
+      "title": "LIFE-UI-05 @ui missing recovery token shows a new-link action instead of a reset form",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 573
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/08f165eb7fc400ff/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

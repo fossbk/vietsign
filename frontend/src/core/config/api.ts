@@ -16,12 +16,21 @@ declare global {
   }
 }
 
+// Explicit accesses are replaced by Next.js in the browser bundle.
+const buildEnvironment: Record<string, string | undefined> = {
+  NEXT_PUBLIC_API_ROOT: process.env.NEXT_PUBLIC_API_ROOT,
+  NEXT_PUBLIC_API_ROOT_NODE: process.env.NEXT_PUBLIC_API_ROOT_NODE,
+};
+
 const getEnv = (key: string): string | undefined => {
   if (typeof window !== "undefined" && window.ENV && window.ENV[key]) {
     return window.ENV[key];
   }
-  return process.env[key];
+  return buildEnvironment[key];
 };
+
+export const getAPIBaseURL = () =>
+  getEnv("NEXT_PUBLIC_API_ROOT_NODE") || getEnv("NEXT_PUBLIC_API_ROOT") || "http://localhost:8080";
 
 // API Base URLs
 export const API_BASE_URL =

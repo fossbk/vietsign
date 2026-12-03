@@ -1,0 +1,168 @@
+{
+  "runId": "8b5cf953600116a4",
+  "mode": "development",
+  "createdAt": "2026-12-02T15:48:42.560Z",
+  "commit": "28ce10a72a2153e47041c9ead78ae4228d2e6ab6",
+  "sourceManifestSha256": "6b664eb4f19391dfad6a3f8c1ff2556b33c029abc65e0d8efb807127e5f0db75",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "passed": 8
+  },
+  "tests": [
+    {
+      "title": "LIFE-01 @api inactive status blocks login and an existing session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 284
+    },
+    {
+      "title": "LIFE-02 @api separate logins have independent tokens; logout revokes only one",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 198
+    },
+    {
+      "title": "LIFE-03 @api password change hashes new password and revokes all old sessions",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 457
+    },
+    {
+      "title": "LIFE-04 @api wrong current password and invalid new passwords leave credentials intact",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 320
+    },
+    {
+      "title": "LIFE-05 @api concurrent password changes cannot both accept the old password",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 385
+    },
+    {
+      "title": "LIFE-06 @api admin reset revokes the target previous session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 351
+    },
+    {
+      "title": "LIFE-07 @api forgot-password has identical responses for known, unknown and disabled accounts",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 145
+    },
+    {
+      "title": "LIFE-08 @api forgot-password sends a trusted-origin link and stores only a token hash",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 260
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/8b5cf953600116a4/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

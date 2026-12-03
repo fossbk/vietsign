@@ -25,12 +25,13 @@ function walk(suite) {
 walk(report);
 const counts = {};
 for (const test of tests) counts[test.status] = (counts[test.status] || 0) + 1;
-const output = { runId, mode: environment.mode, createdAt: environment.createdAt,
+const output = { runId, mode: environment.mode, bundler: environment.bundler || 'turbopack', createdAt: environment.createdAt,
   commit: environment.commit, sourceManifestSha256: environment.sourceManifestSha256,
   schema: environment.schema, counts, tests,
-  cleanupVerified: cleanup.containers.length === 2 && cleanup.containers.every(c => c.removed),
+  cleanupVerified: cleanup.containers.length === (environment.containers?.length || 2) &&
+    cleanup.containers.every(c => c.removed && (!environment.containers || environment.containers.includes(c.name))),
   rawArtifacts: `frontend/test-results/web/${runId}/`,
-  limits: ['Auth/classroom/topic/teaching-lesson learning slice only', 'Chromium desktop', 'No live AI/Supabase/email', 'No physical device checks', 'Not a production release sign-off'],
+  limits: ['Only the test cases listed in this report', 'Chromium desktop', 'No live AI/Supabase; email tested only via local SMTP capture', 'No physical device checks', 'Not a production release sign-off'],
 };
 const destination = path.join(root, 'docs/e2e/runs', `${runId}.json`);
 fs.mkdirSync(path.dirname(destination), { recursive: true });

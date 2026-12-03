@@ -1,0 +1,152 @@
+{
+  "runId": "993ac3d1e8cd4de5",
+  "mode": "development",
+  "bundler": "webpack",
+  "createdAt": "2026-12-03T05:12:13.933Z",
+  "commit": "5d3cef451681c4af5cc90fc416642c2f37fbf3b5",
+  "sourceManifestSha256": "977d11d57294e738e2a1999afad9a2788e388bc3feb08dc25e077840b5691f2d",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "failed": 5,
+    "passed": 1
+  },
+  "tests": [
+    {
+      "title": "VIDEO-01 @api upload requires explicit vocabulary IDs belonging to the practical exam",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 254
+    },
+    {
+      "title": "VIDEO-02 @api disguised or truncated video bytes are rejected before persistence",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 202
+    },
+    {
+      "title": "VIDEO-03 @api successful clips cannot be fetched anonymously from MinIO",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 247
+    },
+    {
+      "title": "VIDEO-04 @api retrying one upload request creates only one attempt and clip mapping",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 197
+    },
+    {
+      "title": "VIDEO-05 @api new attempts retain previous clip mappings and decisions",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 280
+    },
+    {
+      "title": "VIDEO-06 @api foreign and former class members cannot upload clips",
+      "file": "practice-video.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 305
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/993ac3d1e8cd4de5/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase; email tested only via local SMTP capture",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

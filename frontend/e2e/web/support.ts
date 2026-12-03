@@ -5,6 +5,18 @@ export const fixture = JSON.parse(fs.readFileSync(process.env.E2E_WEB_FIXTURE!, 
 export const test = base.extend({
   page: async ({ page }, use, testInfo) => {
     const errors: string[] = [];
+    const unexpectedRequests: string[] = [];
+    const allowedOrigins = new Set([fixture.baseURL, fixture.apiURL, fixture.mailURL,
+      `http://127.0.0.1:${fixture.ports.storage}`].filter(Boolean).map(url => new URL(url).origin));
+    await page.route('**/*', route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (['xhr', 'fetch'].includes(request.resourceType()) && /^https?:$/.test(url.protocol) && !allowedOrigins.has(url.origin)) {
+        unexpectedRequests.push(`${request.method()} ${url.origin}${url.pathname}`);
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
     const failedResponses: Array<{ method: string; path: string; status: number }> = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => {
@@ -17,8 +29,9 @@ export const test = base.extend({
       `window.ENV=${JSON.stringify({ NEXT_PUBLIC_API_ROOT: fixture.apiURL, NEXT_PUBLIC_API_ROOT_NODE: fixture.apiURL,
         NEXT_PUBLIC_SUPABASE_URL: 'https://your-project.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY: 'your-anon-key' })};` }));
     await use(page);
-    await testInfo.attach('browser-observations', { body: JSON.stringify({ pageErrors: errors, apiErrors: failedResponses }, null, 2), contentType: 'application/json' });
+    await testInfo.attach('browser-observations', { body: JSON.stringify({ pageErrors: errors, apiErrors: failedResponses, unexpectedRequests }, null, 2), contentType: 'application/json' });
     expect(errors, 'Unhandled browser errors').toEqual([]);
+    expect(unexpectedRequests, 'API requests must stay inside the disposable environment').toEqual([]);
   },
 });
 export { expect };

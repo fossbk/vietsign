@@ -7,6 +7,23 @@ const minioClient = new Minio.Client({
   useSSL: process.env.MINIO_USE_SSL === "true",
   accessKey: process.env.MINIO_ACCESS_KEY || "minioadmin",
   secretKey: process.env.MINIO_SECRET_KEY || "minioadmin",
+  // Destroy stalled requests so failed uploads cannot finish after rollback cleanup.
+  transport: {
+    request(options, callback) {
+      const transport = require(process.env.MINIO_USE_SSL === 'true' ? 'https' : 'http');
+      const request = transport.request(options, response => {
+        // minio-js otherwise retries HTTP 503 ten times with exponential delays while holding SQL locks.
+        // Surface temporary failures to the upload transaction / durable retry worker immediately.
+        if ([408,429,499,500,502,503,504,520].includes(response.statusCode)) {
+          response.resume(); request.destroy(new Error('Storage is temporarily unavailable')); return;
+        }
+        callback(response);
+      });
+      const timer = setTimeout(() => request.destroy(new Error('Storage request timed out')), Number(process.env.MINIO_REQUEST_TIMEOUT_MS || 15000));
+      request.once('close', () => clearTimeout(timer));
+      return request;
+    },
+  },
 });
 
 const bucketName = process.env.MINIO_BUCKET_NAME || "vietsign";
@@ -45,8 +62,9 @@ const initMinio = async () => {
       throw e;
     });
     const policy = JSON.parse(current);
-    policy.Statement = (policy.Statement || []).filter(s => s.Sid !== 'CurriculumPracticePrivate');
+    policy.Statement = (policy.Statement || []).filter(s => !['CurriculumPracticePrivate','ExamPracticePrivate'].includes(s.Sid));
     policy.Statement.push({Sid:'CurriculumPracticePrivate',Effect:'Deny',Principal:{AWS:['*']},Action:['s3:GetObject'],Resource:[`arn:aws:s3:::${bucketName}/curriculum-practice/*`]});
+    policy.Statement.push({Sid:'ExamPracticePrivate',Effect:'Deny',Principal:{AWS:['*']},Action:['s3:GetObject'],Resource:[`arn:aws:s3:::${bucketName}/exam-practice/*`]});
     await minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
   } catch (error) {
     console.error("Error initializing MinIO:", error);
