@@ -1,0 +1,124 @@
+{
+  "runId": "aada28e3ab3d5f14",
+  "mode": "production",
+  "bundler": "webpack",
+  "createdAt": "2026-12-03T00:13:35.384Z",
+  "commit": "b5d7495b848496731b3467d826912454f0d91b9d",
+  "sourceManifestSha256": "829dc358509c2b593abf3098f2890077d0fcf24bba70f6cf097486a066cfecc1",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "passed": 3
+  },
+  "tests": [
+    {
+      "title": "EXAM-UI-01 learner submits answers, sees server score and reloads review",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2810
+    },
+    {
+      "title": "EXAM-UI-02 foreign exam URL shows no question or answer",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 720
+    },
+    {
+      "title": "EXAM-UI-03 teacher saves practice decisions and reloads persisted grading",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1150
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/aada28e3ab3d5f14/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase; email tested only via local SMTP capture",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

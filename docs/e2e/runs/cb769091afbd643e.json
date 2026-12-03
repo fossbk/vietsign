@@ -1,0 +1,214 @@
+{
+  "runId": "cb769091afbd643e",
+  "mode": "development",
+  "createdAt": "2026-12-02T16:35:15.980Z",
+  "commit": "b5d7495b848496731b3467d826912454f0d91b9d",
+  "sourceManifestSha256": "7611288c00087f9fac1f0890219ca93290360c013b0578bfe7f6f503f00959d8",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "failed": 12,
+    "passed": 1
+  },
+  "tests": [
+    {
+      "title": "EXAM-READ-01 @api student lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 231
+    },
+    {
+      "title": "EXAM-READ-01 @api teacher lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 209
+    },
+    {
+      "title": "EXAM-READ-01 @api leftStudent lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 215
+    },
+    {
+      "title": "EXAM-READ-02 @api detail hides answer keys until an own submission exists",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 264
+    },
+    {
+      "title": "EXAM-READ-03 @api foreign and former members cannot read or submit an exam",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 215
+    },
+    {
+      "title": "EXAM-WRITE-01 @api teachers cannot create, edit or delete exams in another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 236
+    },
+    {
+      "title": "EXAM-WRITE-02 @api mappings cannot copy foreign questions or partially replace valid questions",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 248
+    },
+    {
+      "title": "EXAM-SUBMIT-01 @api score is computed from answers and identity cannot be forged",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 218
+    },
+    {
+      "title": "EXAM-SUBMIT-02 @api concurrent retries with one request ID create one attempt; another ID permits redo",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 121
+    },
+    {
+      "title": "EXAM-SUBMIT-03 @api malformed answers and foreign answer IDs are rejected without writes",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 215
+    },
+    {
+      "title": "EXAM-RESULT-01 @api students see only own results while assigned teachers can review",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 306
+    },
+    {
+      "title": "EXAM-GRADE-01 @api learners and unrelated teachers cannot mark practical work",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 267
+    },
+    {
+      "title": "QUESTION-01 @api students cannot bypass exam answer hiding through question-bank endpoints",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 242
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/cb769091afbd643e/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase; email tested only via local SMTP capture",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

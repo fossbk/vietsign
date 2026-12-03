@@ -1,3 +1,4 @@
+const { id: resourceId } = require('../services/examAccess.service');
 const examService = require("../services/exam.services");
 const aiPracticeService = require("../../ai-practice/services/aiPractice.service");
 const fs = require("fs");
@@ -218,7 +219,7 @@ const createExam = async (req, res) => {
     });
   } catch (error) {
     console.error("Create exam error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error creating exam",
@@ -229,22 +230,22 @@ const createExam = async (req, res) => {
 // Get all exams with pagination and filtering
 const getExams = async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 20;
+    const limit = (req.query.limit === undefined ? 20 : Number(req.query.limit));
 
     // Support both page-based and offset-based pagination for mobile compatibility
     let page;
     if (req.query.page) {
-      page = parseInt(req.query.page);
+      page = resourceId(req.query.page);
     } else if (req.query.offset !== undefined) {
       // Convert offset -> page: page = floor(offset / limit) + 1
-      const offset = parseInt(req.query.offset) || 0;
+      const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
       page = Math.floor(offset / limit) + 1;
     } else {
       page = 1;
     }
 
     const class_room_id = req.query.class_room_id
-      ? parseInt(req.query.class_room_id)
+      ? resourceId(req.query.class_room_id)
       : null;
     const studentId = req.query.studentId || req.query.student_id;
     const exam_type = req.query.exam_type || req.query.type;
@@ -253,11 +254,12 @@ const getExams = async (req, res) => {
     const result = await examService.getExams({
       limit,
       page,
+      offset: req.query.page ? undefined : req.query.offset,
       class_room_id,
       studentId,
       exam_type,
       class_room_ids,
-    });
+    }, req.user.user_id);
 
     const totalPages = Math.ceil(result.total / limit);
 
@@ -272,7 +274,7 @@ const getExams = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exams error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exams",
@@ -283,7 +285,7 @@ const getExams = async (req, res) => {
 // Get exam by ID
 const getExamById = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
+    const examId = resourceId(req.params.exam_id);
 
     if (!examId || isNaN(examId)) {
       return res.status(400).json({
@@ -293,7 +295,7 @@ const getExamById = async (req, res) => {
       });
     }
 
-    const exam = await examService.getExamById(examId);
+    const exam = await examService.getExamById(examId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -310,7 +312,7 @@ const getExamById = async (req, res) => {
     }
 
     console.error("Get exam error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exam",
@@ -321,9 +323,9 @@ const getExamById = async (req, res) => {
 // Get exams by classroom ID
 const getExamsByClassroom = async (req, res) => {
   try {
-    const classroomId = parseInt(req.params.classroom_id);
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const classroomId = resourceId(req.params.classroom_id);
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!classroomId || isNaN(classroomId)) {
       return res.status(400).json({
@@ -335,9 +337,9 @@ const getExamsByClassroom = async (req, res) => {
 
     const result = await examService.getExams({
       class_room_id: classroomId,
-      limit: parseInt(req.query.limit) || 1000,
-      page: parseInt(req.query.page) || 1,
-    });
+      limit: (req.query.limit === undefined ? 1000 : Number(req.query.limit)),
+      page: req.query.page ? resourceId(req.query.page) : 1,
+    }, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -349,7 +351,7 @@ const getExamsByClassroom = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exams by classroom error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exams",
@@ -360,9 +362,9 @@ const getExamsByClassroom = async (req, res) => {
 // Get exams by creator ID
 const getExamsByCreator = async (req, res) => {
   try {
-    const creatorId = parseInt(req.params.creator_id);
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const creatorId = resourceId(req.params.creator_id);
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!creatorId || isNaN(creatorId)) {
       return res.status(400).json({
@@ -376,6 +378,7 @@ const getExamsByCreator = async (req, res) => {
       creatorId,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -388,7 +391,7 @@ const getExamsByCreator = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exams by creator error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exams",
@@ -400,8 +403,8 @@ const getExamsByCreator = async (req, res) => {
 const getExamsByType = async (req, res) => {
   try {
     const examType = req.params.exam_type;
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!["MULTIPLE_CHOICE", "PRACTICAL"].includes(examType)) {
       return res.status(400).json({
@@ -411,7 +414,7 @@ const getExamsByType = async (req, res) => {
       });
     }
 
-    const result = await examService.getExamsByType(examType, limit, offset);
+    const result = await examService.getExamsByType(examType, limit, offset, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -423,7 +426,7 @@ const getExamsByType = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exams by type error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exams",
@@ -434,7 +437,7 @@ const getExamsByType = async (req, res) => {
 // Update exam
 const updateExam = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
+    const examId = resourceId(req.params.exam_id);
     const updates = req.body;
 
     if (!examId || isNaN(examId)) {
@@ -464,7 +467,7 @@ const updateExam = async (req, res) => {
       });
     }
 
-    const exam = await examService.updateExam(examId, updates);
+    const exam = await examService.updateExam(examId, updates, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -481,7 +484,7 @@ const updateExam = async (req, res) => {
     }
 
     console.error("Update exam error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error updating exam",
@@ -492,7 +495,7 @@ const updateExam = async (req, res) => {
 // Delete exam
 const deleteExam = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
+    const examId = resourceId(req.params.exam_id);
 
     if (!examId || isNaN(examId)) {
       return res.status(400).json({
@@ -502,7 +505,7 @@ const deleteExam = async (req, res) => {
       });
     }
 
-    await examService.deleteExam(examId);
+    await examService.deleteExam(examId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -519,7 +522,7 @@ const deleteExam = async (req, res) => {
     }
 
     console.error("Delete exam error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error deleting exam",
@@ -528,39 +531,11 @@ const deleteExam = async (req, res) => {
 };
 
 // Delete exams by classroom ID
-const deleteExamsByClassroom = async (req, res) => {
-  try {
-    const classroomId = parseInt(req.params.classroom_id);
-
-    if (!classroomId || isNaN(classroomId)) {
-      return res.status(400).json({
-        success: false,
-        error: "Invalid classroom ID",
-        message: "ID lớp học không hợp lệ",
-      });
-    }
-
-    const result = await examService.deleteExamsByClassroom(classroomId);
-
-    return res.status(200).json({
-      success: true,
-      data: result,
-      message: "Exams deleted successfully",
-    });
-  } catch (error) {
-    console.error("Delete exams error:", error);
-    return res.status(500).json({
-      success: false,
-      error: error.message,
-      message: "Error deleting exams",
-    });
-  }
-};
 
 // Submit exam (student submits their answers)
 const submitExam = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
+    const examId = resourceId(req.params.exam_id);
     const { student_id, score: _clientScore, answers, time_spent } = req.body;
     const tokenUserId = req.user?.user_id ? parseInt(req.user.user_id) : null;
 
@@ -580,7 +555,7 @@ const submitExam = async (req, res) => {
       });
     }
 
-    if (student_id && parseInt(student_id) !== tokenUserId) {
+    if (student_id !== undefined && Number(student_id) !== tokenUserId) {
       return res.status(403).json({
         success: false,
         error: "student_id does not match authenticated user",
@@ -593,6 +568,7 @@ const submitExam = async (req, res) => {
       tokenUserId,
       answers,
       time_spent,
+      req.body.requestId,
     );
 
     return res.status(201).json({
@@ -614,9 +590,9 @@ const submitExam = async (req, res) => {
 // Get exam results
 const getExamResults = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
+    const examId = resourceId(req.params.exam_id);
     const studentId = req.query.student_id
-      ? parseInt(req.query.student_id)
+      ? resourceId(req.query.student_id)
       : null;
 
     if (!examId || isNaN(examId)) {
@@ -627,7 +603,7 @@ const getExamResults = async (req, res) => {
       });
     }
 
-    const results = await examService.getExamResults(examId, studentId);
+    const results = await examService.getExamResults(examId, studentId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -636,7 +612,7 @@ const getExamResults = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exam results error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exam results",
@@ -648,11 +624,11 @@ const getExamResults = async (req, res) => {
 const getExamStatistics = async (req, res) => {
   try {
     const classroomId = req.query.classroom_id
-      ? parseInt(req.query.classroom_id)
+      ? resourceId(req.query.classroom_id)
       : null;
     const examType = req.query.exam_type || null;
 
-    const stats = await examService.getExamStatistics(classroomId, examType);
+    const stats = await examService.getExamStatistics(classroomId, examType, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -661,7 +637,7 @@ const getExamStatistics = async (req, res) => {
     });
   } catch (error) {
     console.error("Get exam statistics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving exam statistics",
@@ -672,9 +648,9 @@ const getExamStatistics = async (req, res) => {
 // Get student exam attempts
 const getStudentExamAttempts = async (req, res) => {
   try {
-    const studentId = parseInt(req.params.student_id);
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const studentId = resourceId(req.params.student_id);
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!studentId || isNaN(studentId)) {
       return res.status(400).json({
@@ -688,6 +664,7 @@ const getStudentExamAttempts = async (req, res) => {
       studentId,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -700,7 +677,7 @@ const getStudentExamAttempts = async (req, res) => {
     });
   } catch (error) {
     console.error("Get student exam attempts error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving student exam attempts",
@@ -860,26 +837,26 @@ const submitPracticeExam = async (req, res) => {
         .filter((file) => !queuedPaths.has(file.path))
         .map((file) => removeTemporaryFile(file.path)),
     );
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 
 
 const getPracticeSubmission = async (req, res) => {
   try {
-    const examId = parseInt(req.params.examId);
-    const studentId = parseInt(req.params.studentId);
+    const examId = resourceId(req.params.examId);
+    const studentId = resourceId(req.params.studentId);
     if (!examId || !studentId) {
       return res
         .status(400)
         .json({ success: false, message: "Missing examId or studentId" });
     }
 
-    const data = await examService.getPracticeSubmission(examId, studentId);
+    const data = await examService.getPracticeSubmission(examId, studentId, req.user.user_id);
     return res.json({ success: true, data });
   } catch (error) {
     console.error("Get practice submission error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 
@@ -890,35 +867,35 @@ const markPracticeExam = async (req, res) => {
       return res.status(400).json({ success: false, message: "Missing param" });
     }
 
-    await examService.markPracticeExam(examId, userId, score, details);
-    return res.json({ success: true, message: "Marked successfully" });
+    const data = await examService.markPracticeExam(examId, userId, score, details, req.user.user_id, req.body.attemptId);
+    return res.json({ success: true, data, message: "Marked successfully" });
   } catch (error) {
     console.error("Mark practice exam error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 
 const getAllPracticalSubmissions = async (req, res) => {
   try {
-    const submissions = await examService.getAllPracticalSubmissions({});
+    const submissions = await examService.getAllPracticalSubmissions({}, req.user.user_id);
     return res.json({ success: true, data: submissions });
   } catch (error) {
     console.error("Get all submissions error:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 
 // GET /:exam_id/review/:student_id - Xem chi tiết bài làm
 const getStudentExamReview = async (req, res) => {
   try {
-    const examId = parseInt(req.params.exam_id);
-    const studentId = parseInt(req.params.student_id);
+    const examId = resourceId(req.params.exam_id);
+    const studentId = resourceId(req.params.student_id);
 
     if (!examId || !studentId) {
       return res.status(400).json({ error: "examId and studentId are required" });
     }
 
-    const result = await examService.getStudentExamReview(examId, studentId);
+    const result = await examService.getStudentExamReview(examId, studentId, req.user.user_id);
     return res.status(200).json({ success: true, data: result });
   } catch (error) {
     const status = error.status || 500;
@@ -936,7 +913,6 @@ module.exports = {
   getExamsByType,
   updateExam,
   deleteExam,
-  deleteExamsByClassroom,
   submitExam,
   getExamResults,
   getExamStatistics,

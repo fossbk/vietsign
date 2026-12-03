@@ -1,3 +1,4 @@
+const { id: resourceId } = require('../services/examAccess.service');
 const questionService = require("../services/question.services");
 
 /**
@@ -47,7 +48,7 @@ const createQuestion = async (req, res) => {
         file_type: file_type || fileType,
         answers: answers || answerReqs,
       },
-      created_by || creatorId || (req.user ? req.user.user_id : null),
+      req.user.user_id,
     );
 
     return res.status(201).json({
@@ -57,7 +58,7 @@ const createQuestion = async (req, res) => {
     });
   } catch (error) {
     console.error("Create question error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error creating question",
@@ -68,17 +69,18 @@ const createQuestion = async (req, res) => {
 // Get all questions with pagination and filtering
 const getQuestions = async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 1000;
-    const page = parseInt(req.query.page) || 1;
+    const limit = (req.query.limit === undefined ? 1000 : Number(req.query.limit));
+    const page = (req.query.page === undefined ? 1 : Number(req.query.page));
     const class_room_id = req.query.class_room_id
-      ? parseInt(req.query.class_room_id)
+      ? resourceId(req.query.class_room_id)
       : null;
 
     const result = await questionService.getQuestions({
       limit,
       page,
       class_room_id,
-    });
+      class_room_ids: req.query.class_room_ids,
+    }, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -90,7 +92,7 @@ const getQuestions = async (req, res) => {
     });
   } catch (error) {
     console.error("Get questions error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving questions",
@@ -101,7 +103,7 @@ const getQuestions = async (req, res) => {
 // Get question by ID
 const getQuestionById = async (req, res) => {
   try {
-    const questionId = parseInt(req.params.question_id);
+    const questionId = resourceId(req.params.question_id);
 
     if (!questionId || isNaN(questionId)) {
       return res.status(400).json({
@@ -111,7 +113,7 @@ const getQuestionById = async (req, res) => {
       });
     }
 
-    const question = await questionService.getQuestionById(questionId);
+    const question = await questionService.getQuestionById(questionId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -128,7 +130,7 @@ const getQuestionById = async (req, res) => {
     }
 
     console.error("Get question error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving question",
@@ -139,9 +141,9 @@ const getQuestionById = async (req, res) => {
 // Get questions by classroom ID
 const getQuestionsByClassroom = async (req, res) => {
   try {
-    const classroomId = parseInt(req.params.classroom_id);
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const classroomId = resourceId(req.params.classroom_id);
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!classroomId || isNaN(classroomId)) {
       return res.status(400).json({
@@ -153,9 +155,9 @@ const getQuestionsByClassroom = async (req, res) => {
 
     const result = await questionService.getQuestions({
       class_room_id: classroomId,
-      limit: parseInt(req.query.limit) || 1000,
-      page: parseInt(req.query.page) || 1,
-    });
+      limit: (req.query.limit === undefined ? 1000 : Number(req.query.limit)),
+      page: (req.query.page === undefined ? 1 : Number(req.query.page)),
+    }, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -167,7 +169,7 @@ const getQuestionsByClassroom = async (req, res) => {
     });
   } catch (error) {
     console.error("Get questions by classroom error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving questions",
@@ -178,9 +180,9 @@ const getQuestionsByClassroom = async (req, res) => {
 // Get questions by creator ID
 const getQuestionsByCreator = async (req, res) => {
   try {
-    const creatorId = parseInt(req.params.creator_id);
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const creatorId = resourceId(req.params.creator_id);
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!creatorId || isNaN(creatorId)) {
       return res.status(400).json({
@@ -194,6 +196,7 @@ const getQuestionsByCreator = async (req, res) => {
       creatorId,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -206,7 +209,7 @@ const getQuestionsByCreator = async (req, res) => {
     });
   } catch (error) {
     console.error("Get questions by creator error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving questions",
@@ -218,8 +221,8 @@ const getQuestionsByCreator = async (req, res) => {
 const searchQuestionsByContent = async (req, res) => {
   try {
     const content = req.query.content;
-    const limit = parseInt(req.query.limit) || 10;
-    const offset = parseInt(req.query.offset) || 0;
+    const limit = (req.query.limit === undefined ? 10 : Number(req.query.limit));
+    const offset = (req.query.offset === undefined ? 0 : Number(req.query.offset));
 
     if (!content) {
       return res.status(400).json({
@@ -233,6 +236,7 @@ const searchQuestionsByContent = async (req, res) => {
       content,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -245,7 +249,7 @@ const searchQuestionsByContent = async (req, res) => {
     });
   } catch (error) {
     console.error("Search questions error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error searching questions",
@@ -256,7 +260,7 @@ const searchQuestionsByContent = async (req, res) => {
 // Update question
 const updateQuestion = async (req, res) => {
   try {
-    const questionId = parseInt(req.params.question_id);
+    const questionId = resourceId(req.params.question_id);
     const updates = req.body;
 
     if (!questionId || isNaN(questionId)) {
@@ -275,7 +279,7 @@ const updateQuestion = async (req, res) => {
       });
     }
 
-    const question = await questionService.updateQuestion(questionId, updates);
+    const question = await questionService.updateQuestion(questionId, updates, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -292,7 +296,7 @@ const updateQuestion = async (req, res) => {
     }
 
     console.error("Update question error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error updating question",
@@ -303,7 +307,7 @@ const updateQuestion = async (req, res) => {
 // Delete question
 const deleteQuestion = async (req, res) => {
   try {
-    const questionId = parseInt(req.params.question_id);
+    const questionId = resourceId(req.params.question_id);
 
     if (!questionId || isNaN(questionId)) {
       return res.status(400).json({
@@ -313,7 +317,7 @@ const deleteQuestion = async (req, res) => {
       });
     }
 
-    await questionService.deleteQuestion(questionId);
+    await questionService.deleteQuestion(questionId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -330,7 +334,7 @@ const deleteQuestion = async (req, res) => {
     }
 
     console.error("Delete question error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error deleting question",
@@ -339,44 +343,15 @@ const deleteQuestion = async (req, res) => {
 };
 
 // Delete questions by classroom ID
-const deleteQuestionsByClassroom = async (req, res) => {
-  try {
-    const classroomId = parseInt(req.params.classroom_id);
-
-    if (!classroomId || isNaN(classroomId)) {
-      return res.status(400).json({
-        success: false,
-        error: "Invalid classroom ID",
-        message: "ID lớp học không hợp lệ",
-      });
-    }
-
-    const result =
-      await questionService.deleteQuestionsByClassroom(classroomId);
-
-    return res.status(200).json({
-      success: true,
-      data: result,
-      message: "Questions deleted successfully",
-    });
-  } catch (error) {
-    console.error("Delete questions error:", error);
-    return res.status(500).json({
-      success: false,
-      error: error.message,
-      message: "Error deleting questions",
-    });
-  }
-};
 
 // Get question statistics
 const getQuestionStatistics = async (req, res) => {
   try {
     const classroomId = req.query.classroom_id
-      ? parseInt(req.query.classroom_id)
+      ? resourceId(req.query.classroom_id)
       : null;
 
-    const stats = await questionService.getQuestionStatistics(classroomId);
+    const stats = await questionService.getQuestionStatistics(classroomId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -385,7 +360,7 @@ const getQuestionStatistics = async (req, res) => {
     });
   } catch (error) {
     console.error("Get question statistics error:", error);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
       error: error.message,
       message: "Error retrieving question statistics",
@@ -402,6 +377,5 @@ module.exports = {
   searchQuestionsByContent,
   updateQuestion,
   deleteQuestion,
-  deleteQuestionsByClassroom,
   getQuestionStatistics,
 };

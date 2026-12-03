@@ -35,6 +35,7 @@ type PracticeAiResult = {
 
 interface PracticeQuestionResult {
   id?: number;
+  attemptId?: number;
   contentFromVocabulary: string;
   videoUrl?: string;
   aiAnswer?: string;
@@ -174,6 +175,7 @@ const GradeDetail: React.FC = () => {
           const aiResults = Array.isArray(q.aiResults) ? q.aiResults : [];
           return {
             id: q.id,
+            attemptId: q.attemptId,
             contentFromVocabulary: q.contentFromVocabulary || q.content || "",
             videoUrl: q.studentVideoUrl || q.videos?.[0]?.videoUrl || "",
             aiAnswer: q.aiAnswer || "",
@@ -233,19 +235,24 @@ const GradeDetail: React.FC = () => {
   };
 
   const handleSaveGrading = async () => {
+    if (!gradingList.length || gradingList.some(g => g.isCorrect === null)) {
+      message.error("Vui lòng chấm tất cả câu trước khi lưu");
+      return;
+    }
     const total = gradingList.length;
     const correct = gradingList.filter((g) => g.isCorrect === true).length;
     const score = total > 0 ? Math.round((correct / total) * 10 * 10) / 10 : 0;
 
     setLoading(true);
     try {
-      await markPracticeSubmission({
+      const result = await markPracticeSubmission({
         examId: Number(examId),
         userId: Number(userId),
         score,
-        details: gradingList,
+        attemptId: practiceQuestions[0]?.attemptId,
+        details: gradingList.map((grade, index) => ({ ...grade, id: practiceQuestions[index].id })),
       });
-      message.success(`Đã lưu điểm: ${score}/10`);
+      message.success(`Đã lưu điểm: ${(result.data || result).score}/10`);
       router.push("/grading");
     } catch (e) {
       message.error("Lưu thất bại");

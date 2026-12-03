@@ -25,7 +25,7 @@ function walk(suite) {
 walk(report);
 const counts = {};
 for (const test of tests) counts[test.status] = (counts[test.status] || 0) + 1;
-const output = { runId, mode: environment.mode, createdAt: environment.createdAt,
+const output = { runId, mode: environment.mode, bundler: environment.bundler || 'turbopack', createdAt: environment.createdAt,
   commit: environment.commit, sourceManifestSha256: environment.sourceManifestSha256,
   schema: environment.schema, counts, tests,
   cleanupVerified: cleanup.containers.length === (environment.containers?.length || 2) &&

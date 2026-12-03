@@ -8,6 +8,16 @@ Cập nhật nhóm 3B: đã hoàn tất trên nền `28ce10a`, **145/145 ca qua*
 
 ## Thứ tự thực hiện
 
+Cập nhật 2026-12-03: **đợt 4A hoàn tất, 174/174 ca qua**, gồm 29 ca đề thi mới; xem [báo cáo 4A](EXAM_ACCESS_REPORT.md). Phần kế tiếp là **4B — video thực hành, upload và AI**, theo thứ tự:
+
+1. Tái hiện quyền đọc URL video: chưa đăng nhập, học sinh khác, giáo viên khác lớp, thành viên đã rời lớp và người có quyền; kiểm tra URL cũ lẫn URL mới.
+2. Kiểm tra multipart: ID đề/từ vựng ngoài quyền, thiếu/trùng mapping, MIME/nội dung file, kích thước/số lượng và lô có một file lỗi; đối chiếu DB và MinIO trước/sau.
+3. Nộp lại và retry đồng thời: giữ video của từng attempt, không ghi đè lịch sử, không tạo bản ghi/file mồ côi; đồng bộ hợp đồng `attemptId` với chấm bài.
+4. Giả lập MinIO/AI lỗi, timeout, restart và kết quả về muộn; kiểm tra cleanup file tạm, trạng thái hiển thị, không ghi vào nhầm attempt hoặc ghi đè quyết định giáo viên.
+5. Chạy hành trình trình duyệt với video fixture thật, hồi quy 174 ca hiện có, kiểm tra migration/bảo vệ video cũ nếu cần và báo cáo riêng. Không gọi AI production; tách rõ kiểm thử hợp đồng AI bằng dịch vụ giả lập với độ chính xác mô hình chưa được kiểm chứng.
+
+Điểm quiz/game do client gửi, metadata/lịch thi và các route học legacy vẫn nằm trong backlog riêng.
+
 1. **Đợt 3A — Người dùng và quyền quản trị:** đọc dữ liệu, tạo/sửa/xóa, đổi vai trò, admin reset mật khẩu, import học sinh. Làm trước vì ảnh hưởng trực tiếp đến tài khoản và dữ liệu của nhiều đơn vị.
 2. **Đợt 3B — Vòng đời xác thực:** tự đổi mật khẩu, xóa tài khoản, chính sách inactive, quên/đặt lại mật khẩu thống nhất với tài khoản MySQL.
 3. **Đợt 4 — Đề thi và nộp bài:** quyền đọc đề/đáp án, nộp bài, kết quả cá nhân, chấm bài và video thực hành.

@@ -67,7 +67,7 @@ test('LIFE-06 @api admin reset revokes the target previous session',async({reque
 });
 
 test('LIFE-07 @api forgot-password has identical responses for known, unknown and disabled accounts',async({request})=>{
-  const user=await account(request,'life-generic');const bodies=[];
+  const user=await account(request,'life-generic');const bodies: unknown[]=[];
   for(const email of [user.email,`unknown.${fixture.runId}@example.invalid`,fixture.users.inactive.email,fixture.users.deleted.email]) {
     const response=await request.post(`${authURL}/forgot-password`,{data:{email}});expect(response.status()).toBe(200);bodies.push(await response.json());
   }

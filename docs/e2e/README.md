@@ -17,6 +17,8 @@ npm run test:e2e:web
 
 Runner mặc định build production và kiểm tra TypeScript trước khi chạy test. Dùng `npm run test:e2e:web -- --dev` để chạy dev khi chẩn đoán; kết quả dev không thay thế kiểm chứng production. Các tham số Playwright như `--grep ACL-08` được chuyển tiếp.
 
+Dùng `node scripts/e2e/run.cjs --webpack` khi cần production build Webpack. Đợt 4A gặp lỗi xử lý font Google của Turbopack không ổn định; lượt hồi quy cuối dùng Webpack và ghi bundler trong báo cáo. Mặc định dự án không thay đổi. Test chặn và báo lỗi với request XHR/fetch ra ngoài các origin của môi trường tạm.
+
 - Cổng localhost riêng: MySQL `33260`, MinIO `33261`, API `33262`, web `33263`, SMTP `33264`, Mailpit API `33265`. Runner dừng nếu cổng bận.
 - Container có tên và nhãn theo từng lượt chạy; chỉ container đúng nhãn được dọn dẹp. Không dùng database ứng dụng hay volume có sẵn.
 - Schema nền chứa DDL của 58 bảng; `fixtures/learning.sql` bổ sung cột bài học và bảng liên kết chủ đề phục vụ luồng học. Hash schema và migration bổ sung được ghi trong báo cáo/manifest. Curriculum M1–M4, AI, email ngoài hệ thống và Supabase chưa nằm trong phạm vi này; email recovery được kiểm chứng bằng SMTP capture nội bộ.
@@ -39,7 +41,7 @@ Kết quả JSON được lưu vào `docs/e2e/runs/`. Mỗi báo cáo có hash m
 - UI học tập: giáo viên tạo bài, học sinh đọc nội dung sau reload, học chủ đề và lưu tiến độ; chặn URL ngoài quyền; gỡ chủ đề rồi kiểm tra quyền sau reload.
 - API học tập: quyền đọc lớp/chủ đề/bài học và tổng số kết quả, thành viên đã rời lớp, nội dung riêng tư/chia sẻ, chuyển bài sang lớp khác, gán chủ đề và sắp xếp bài không ghi dở dang, gỡ liên kết lớp kiểu cũ, quyền từ vựng, tiến độ và kết quả quiz/game theo người đăng nhập.
 
-Test lỗi luôn làm lệnh trả exit code 1; không chuyển sang skip hoặc expected-failure để che lỗi. Các báo cáo trước đây ghi nhận kết quả tại từng thời điểm; xem [báo cáo xác thực mới nhất](AUTH_LIFECYCLE_REPORT.md) để biết trạng thái hiện tại.
+Test lỗi luôn làm lệnh trả exit code 1; không chuyển sang skip hoặc expected-failure để che lỗi. Các báo cáo trước đây ghi nhận kết quả tại từng thời điểm; xem [báo cáo đề thi mới nhất](EXAM_ACCESS_REPORT.md) để biết trạng thái hiện tại.
 
 Đợt học tập bổ sung 29 ca (26 API, 3 UI), nâng bộ test lên 66 ca. Xem [báo cáo quyền truy cập và học tập](LEARNING_ACCESS_REPORT.md) để biết kết quả và giới hạn kiểm chứng.
 
@@ -50,3 +52,5 @@ Nhóm quản trị tiếp theo bổ sung 23 ca (19 API, 4 UI): đổi vai trò, 
 Nhóm vòng đời xác thực bổ sung 29 ca (24 API, 5 UI), nâng bộ test lên **145/145 ca qua trên production build**. Inactive và forgot-password đã được sửa; đổi/reset mật khẩu thu hồi mọi access token cũ. Xem [báo cáo xác thực](AUTH_LIFECYCLE_REPORT.md), migration `database/migrations/20261202_add_auth_session_version.sql` và [cấu hình SMTP](../../backend/README.md). Runner kiểm tra cleanup đủ ba container và ghi hash package lock/migration trong manifest nguồn.
 
 Chưa kiểm chứng toàn bộ web, mọi route dùng middleware phân quyền cũ, đa trình duyệt, mobile, email thực hoặc dữ liệu production.
+
+Đợt 4A bổ sung 29 ca (26 API, 3 UI): ngân hàng câu hỏi, quyền đề thi/đáp án, nộp trắc nghiệm/retry, kết quả và quyền chấm thực hành. **174/174 ca qua trên production Webpack**, gồm 144 API và 30 UI. Xem [báo cáo đợt 4A](EXAM_ACCESS_REPORT.md) và migration `database/migrations/20261203_add_exam_submission_request.sql`. Video thực hành, upload và AI là đợt 4B tiếp theo, chưa được xác nhận bởi kết quả này.

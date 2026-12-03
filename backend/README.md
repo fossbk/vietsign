@@ -27,3 +27,14 @@ Use port 465 with `SMTP_SECURE=true` for implicit TLS. `APP_WEB_URL` is the trus
 - Signed media tickets keep their existing expiry/authorization behavior; this session rotation applies to access tokens. Inactive checks also apply to existing media-ticket handlers.
 
 Validation and deployment limits are recorded in [`docs/e2e/AUTH_LIFECYCLE_REPORT.md`](../docs/e2e/AUTH_LIFECYCLE_REPORT.md).
+
+## Exam submissions and grading
+
+Apply `database/migrations/20261203_add_exam_submission_request.sql` before deploying the exam changes. The service also initializes this table on first theory submission; replaying the migration preserves existing retry records.
+
+- Theory submissions accept `requestId` (1–128 ASCII letters, digits, `_` or `-`). Reuse it with identical answers when retrying a request; a changed answer set returns 409. A new ID starts a new attempt. The web client supplies a UUID. Legacy clients omitting the ID still create a new attempt on every request.
+- Scores use the stored answer key and a 10-point scale. Student identity comes from the authenticated session. Answers must reference questions and choices in this exam; one-answer questions accept at most one choice.
+- Exam lists, statistics, question-bank access and results use current classroom/organization permissions. Learners receive answer keys only through their submitted review. A classless private exam is available to its creator and global administrators; a classless public exam can be read by authenticated users.
+- Exams with attempts cannot be deleted or have their classroom, visibility or questions replaced. Renaming remains available. Questions referenced by any exam cannot be edited/deleted; create a new question or remove unused references first.
+- Practice grading requires `attemptId` and a complete `details` array of `{ id, isCorrect }`, using row IDs returned by the practice-submission endpoint. A newer attempt returns 409; nonexistent submissions return 404. The server derives the score from these decisions and preserves the submission timestamp. Deploy the updated frontend with this backend contract.
+- Practice video storage, public URLs, AI jobs and upload atomicity are separate follow-up work; these changes do not make existing video URLs private. See [`docs/e2e/EXAM_ACCESS_REPORT.md`](../docs/e2e/EXAM_ACCESS_REPORT.md).

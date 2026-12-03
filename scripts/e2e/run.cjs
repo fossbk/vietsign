@@ -250,12 +250,14 @@ async function main() {
     MAIL_FROM: 'VietSign <noreply@example.invalid>', APP_WEB_URL: config.baseURL,
   };
   const dev = process.argv.includes('--dev');
+  const webpack = process.argv.includes('--webpack');
   config.mode = dev ? 'development' : 'production';
+  config.bundler = webpack ? 'webpack' : 'turbopack';
   saveConfig();
   const nextCLI = path.join(root, 'frontend/node_modules/next/dist/bin/next');
   if (!dev) {
     console.log('E1: building frontend; log in the private run directory.');
-    const build = child(process.execPath, [nextCLI, 'build'], { cwd: path.join(root, 'frontend'), env }, 'build.log');
+    const build = child(process.execPath, [nextCLI, 'build', ...(webpack ? ['--webpack'] : [])], { cwd: path.join(root, 'frontend'), env }, 'build.log');
     assert.equal(await completed(build), 0, `Frontend build failed; inspect ${path.join(directory, 'build.log')}`);
   }
   const api = child(process.execPath, [path.join(root, 'backend/src/index.js')],
@@ -269,18 +271,18 @@ async function main() {
   const profile = await fetch(`${config.apiURL}/users/profile`, { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(profile.status, 200);
   assert.equal((await profile.json()).user.email, config.users.admin.email);
-  const frontend = child(process.execPath, [nextCLI, dev ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(ports.web)],
+  const frontend = child(process.execPath, [nextCLI, dev ? 'dev' : 'start', ...(dev && webpack ? ['--webpack'] : []), '-H', '127.0.0.1', '-p', String(ports.web)],
     { cwd: path.join(root, 'frontend'), env: { ...env, NODE_ENV: dev ? 'development' : 'production' } }, 'frontend.log');
   await waitHTTP(`${config.baseURL}/login`, 200, frontend);
   const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e',
-    'database/migrations/20261202_add_lesson_view.sql','database/migrations/20261202_add_auth_session_version.sql',
+    'database/migrations/20261202_add_lesson_view.sql','database/migrations/20261202_add_auth_session_version.sql','database/migrations/20261203_add_exam_submission_request.sql',
     'backend/package.json','backend/package-lock.json','frontend/package.json','frontend/package-lock.json',
     'backend/tests/curriculum-editor-http.test.js'],
     { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json|sql)$/.test(p)).sort();
   const sourceManifest = sourcePaths.map(file => ({ path: file.replaceAll('\\', '/'), sha256: sha(fs.readFileSync(path.join(root, file))) }));
   fs.writeFileSync(path.join(reportDir, 'source-manifest.json'), JSON.stringify(sourceManifest, null, 2));
   const baseline = {
-    owner, runId, mode: config.mode, createdAt: new Date().toISOString(),
+    owner, runId, mode: config.mode, bundler: config.bundler, createdAt: new Date().toISOString(),
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     trackedDiffSha256: sha(execFileSync('git', ['diff', '--binary', 'HEAD'], { cwd: root, maxBuffer: 20 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })),
     sourceManifestSha256: sha(JSON.stringify(sourceManifest)), schema: config.schema, ports, database: config.database, dbUUID: config.dbUUID,
@@ -290,7 +292,7 @@ async function main() {
   };
   fs.writeFileSync(path.join(reportDir, 'environment.json'), JSON.stringify(baseline, null, 2));
   console.log('E2: running browser journeys and separately labelled API security checks.');
-  const args = process.argv.slice(2).filter(a => a !== '--dev');
+  const args = process.argv.slice(2).filter(a => a !== '--dev' && a !== '--webpack');
   const test = spawn(process.execPath, [path.join(root, 'frontend/node_modules/@playwright/test/cli.js'),
     'test', '-c', 'playwright.web.config.ts', ...args],
     { cwd: path.join(root, 'frontend'), env, windowsHide: true, stdio: 'inherit' });
