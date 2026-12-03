@@ -11,7 +11,7 @@ const bcrypt = require('../../backend/node_modules/bcrypt');
 
 const root = path.resolve(__dirname, '../..');
 const owner = 'vietsign-web-e2e';
-const ports = { db: 33260, storage: 33261, api: 33262, web: 33263, smtp: 33264, mail: 33265 };
+const ports = { db: 33260, storage: 33261, api: 33262, web: 33263, smtp: 33264, mail: 33265, ai: 33266, storageProxy: 33267 };
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const docker = (args, env = process.env) => execFileSync('docker', args, {
@@ -28,6 +28,8 @@ const config = {
   mailURL: `http://127.0.0.1:${ports.mail}`,
   dbPassword: crypto.randomBytes(24).toString('hex'),
   jwtSecret: crypto.randomBytes(32).toString('hex'),
+  controlSecret: crypto.randomBytes(24).toString('hex'),
+  uploadTemp: path.join(directory, 'uploads'),
   storagePassword: crypto.randomBytes(24).toString('hex'),
   users: {}, organizations: {}, classes: {}, topics: {}, lessons: {}, vocabularies: {},
 };
@@ -186,6 +188,8 @@ async function seed() {
 async function cleanup() {
   if (stopped) return;
   stopped = true;
+  // The fault server owns the restartable AI worker; stop it before terminating its parent.
+  await fetch(`http://127.0.0.1:${ports.ai}/control`, { method:'POST',headers:{ Authorization:`Bearer ${config.controlSecret}`,'Content-Type':'application/json' },body:JSON.stringify({worker:'stop'}),signal:AbortSignal.timeout(5000) }).catch(() => {});
   for (const proc of children.reverse()) {
     if (proc.exitCode === null) {
       proc.kill();
@@ -238,10 +242,15 @@ async function main() {
     ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
     DB_HOST: '127.0.0.1', DB_PORT: String(ports.db), DB_USER: 'root', DB_PASSWORD: config.dbPassword, DB_NAME: config.database,
     PORT: String(ports.api), JWT_SECRET: config.jwtSecret, JWT_EXPIRES_IN: '1h',
-    MINIO_ENDPOINT: '127.0.0.1', MINIO_PORT: String(ports.storage), MINIO_ACCESS_KEY: owner,
+    MINIO_ENDPOINT: '127.0.0.1', MINIO_PORT: String(ports.storageProxy), MINIO_ACCESS_KEY: owner,
     MINIO_SECRET_KEY: config.storagePassword, MINIO_USE_SSL: 'false', MINIO_BUCKET_NAME: 'e2e-public',
     MINIO_PRACTICE_BUCKET_NAME: 'e2e-private', CURRICULUM_AI_WORKER_ENABLED: 'false',
-    AI_MODEL_BASE_URL: 'http://127.0.0.1:9', AI_MODEL3_BASE_URL: 'http://127.0.0.1:9',
+    MINIO_PUBLIC_URL: `http://127.0.0.1:${ports.storage}`, APP_API_URL: config.apiURL,
+    AI_MODEL_BASE_URL: `http://127.0.0.1:${ports.ai}/model1`, AI_MODEL3_BASE_URL: `http://127.0.0.1:${ports.ai}/model3`,
+    PRACTICE_AI_WORKER_ENABLED: 'false', PRACTICE_AI_GRADING_TIMEOUT_MS: '3000', PRACTICE_AI_MAX_ATTEMPTS: '3', PRACTICE_AI_RETRY_DELAY_MS: '100', PRACTICE_AI_POLL_MS: '100',
+    PRACTICE_UPLOAD_TMP_DIR: config.uploadTemp,
+    FFPROBE_PATH: process.env.FFPROBE_PATH || (fs.existsSync(path.join(root,'.local-backups/tools/ffmpeg/bin/ffprobe.exe')) ? path.join(root,'.local-backups/tools/ffmpeg/bin/ffprobe.exe') : 'ffprobe'),
+    FFMPEG_PATH: process.env.FFMPEG_PATH || (fs.existsSync(path.join(root,'.local-backups/tools/ffmpeg/bin/ffmpeg.exe')) ? path.join(root,'.local-backups/tools/ffmpeg/bin/ffmpeg.exe') : 'ffmpeg'),
     NEXT_DIST_DIR: '.next-g2-check', NEXT_PUBLIC_API_ROOT: config.apiURL, NEXT_PUBLIC_API_ROOT_NODE: config.apiURL,
     NEXT_PUBLIC_SUPABASE_URL: 'https://your-project.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY: 'your-anon-key',
     E2E_WEB_FIXTURE: configFile, E2E_REPORT_DIR: reportDir,
@@ -249,6 +258,7 @@ async function main() {
     SMTP_USER: '', SMTP_PASS: '', SMTP_REQUIRE_TLS: 'false',
     MAIL_FROM: 'VietSign <noreply@example.invalid>', APP_WEB_URL: config.baseURL,
   };
+  const mediaTools = Object.fromEntries(['FFPROBE_PATH','FFMPEG_PATH'].map(key => [key,execFileSync(env[key],['-version'],{windowsHide:true,encoding:'utf8'}).split(/\r?\n/)[0]]));
   const dev = process.argv.includes('--dev');
   const webpack = process.argv.includes('--webpack');
   config.mode = dev ? 'development' : 'production';
@@ -260,6 +270,9 @@ async function main() {
     const build = child(process.execPath, [nextCLI, 'build', ...(webpack ? ['--webpack'] : [])], { cwd: path.join(root, 'frontend'), env }, 'build.log');
     assert.equal(await completed(build), 0, `Frontend build failed; inspect ${path.join(directory, 'build.log')}`);
   }
+  fs.mkdirSync(config.uploadTemp,{ recursive:true });
+  const faults=child(process.execPath,[path.join(root,'scripts/e2e/practice-fault-server.cjs')],{ cwd:root,env },'practice-faults.log');
+  await waitHTTP(`http://127.0.0.1:${ports.ai}/health`,200,faults);
   const api = child(process.execPath, [path.join(root, 'backend/src/index.js')],
     { cwd: path.join(root, 'backend'), env }, 'backend.log');
   await waitHTTP(`${config.apiURL}/me`, 401, api);
@@ -275,10 +288,11 @@ async function main() {
     { cwd: path.join(root, 'frontend'), env: { ...env, NODE_ENV: dev ? 'development' : 'production' } }, 'frontend.log');
   await waitHTTP(`${config.baseURL}/login`, 200, frontend);
   const sourcePaths = execFileSync('rg', ['--files', 'backend/src', 'frontend/src', 'frontend/e2e/web', 'scripts/e2e',
-    'database/migrations/20261202_add_lesson_view.sql','database/migrations/20261202_add_auth_session_version.sql','database/migrations/20261203_add_exam_submission_request.sql',
+    'database/migrations/20261202_add_lesson_view.sql','database/migrations/20261202_add_auth_session_version.sql','database/migrations/20261203_add_exam_submission_request.sql','database/migrations/20261203_add_exam_practice_media.sql',
+    'frontend/e2e/fixtures/technical-sample.webm',
     'backend/package.json','backend/package-lock.json','frontend/package.json','frontend/package-lock.json',
-    'backend/tests/curriculum-editor-http.test.js'],
-    { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json|sql)$/.test(p)).sort();
+    'backend/tests/curriculum-editor-http.test.js','frontend/playwright.web.config.ts'],
+    { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(p => /\.(c?js|tsx?|json|sql|webm)$/.test(p)).sort();
   const sourceManifest = sourcePaths.map(file => ({ path: file.replaceAll('\\', '/'), sha256: sha(fs.readFileSync(path.join(root, file))) }));
   fs.writeFileSync(path.join(reportDir, 'source-manifest.json'), JSON.stringify(sourceManifest, null, 2));
   const baseline = {
@@ -289,6 +303,7 @@ async function main() {
     storage: { publicBucket: env.MINIO_BUCKET_NAME, privateBucket: env.MINIO_PRACTICE_BUCKET_NAME },
     containers: [...containers], mail: 'local SMTP capture only; no relay',
     auth: 'real login/profile against isolated DB', externalProviders: 'not exercised',
+    practiceAI: 'local HTTP contract stub; standalone restartable worker; model accuracy not evaluated', mediaTools,
   };
   fs.writeFileSync(path.join(reportDir, 'environment.json'), JSON.stringify(baseline, null, 2));
   console.log('E2: running browser journeys and separately labelled API security checks.');

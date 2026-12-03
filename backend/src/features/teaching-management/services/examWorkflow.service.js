@@ -1,13 +1,19 @@
 const db = require('../../../db');
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const access = require('./examAccess.service');
 const { id, fail } = access;
 const typeSql = "CASE WHEN EXISTS (SELECT 1 FROM vocabulary_exam_mapping vm WHERE vm.exam_id=e.exam_id) THEN 'PRACTICAL' ELSE 'MULTIPLE_CHOICE' END";
 let submissionSchema;
 async function ensureSubmissionSchema() {
-  if (!submissionSchema) submissionSchema = db.query(fs.readFileSync(path.join(__dirname, '../../../../../database/migrations/20261203_add_exam_submission_request.sql'), 'utf8'))
+  if (!submissionSchema) submissionSchema = db.query(`CREATE TABLE IF NOT EXISTS exam_submission_request (
+  user_id BIGINT NOT NULL,
+  exam_id BIGINT NOT NULL,
+  request_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  payload_hash CHAR(64) CHARACTER SET ascii NOT NULL,
+  attempt_id BIGINT NOT NULL,
+  PRIMARY KEY (user_id, exam_id, request_id),
+  KEY idx_exam_submission_attempt (attempt_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`)
     .catch(error => { submissionSchema = null; throw error; });
   await submissionSchema;
 }

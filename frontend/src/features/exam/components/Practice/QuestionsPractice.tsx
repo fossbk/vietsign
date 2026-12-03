@@ -39,7 +39,16 @@ const QuestionsPractice: React.FC = () => {
 
   const webcamRef = useRef<Webcam>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const [recordedChunks, setRecordedChunks] = useState<Blob[]>([]);
+  const uploadRequestId = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const previewUrls = useRef(new Set<string>());
+  useEffect(() => () => {
+    if (recordTimeoutRef.current) clearTimeout(recordTimeoutRef.current);
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') { recorder.onstop = null; recorder.stop(); }
+    for (const url of previewUrls.current) URL.revokeObjectURL(url);
+    previewUrls.current.clear();
+  }, []);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -97,7 +106,6 @@ const QuestionsPractice: React.FC = () => {
       return;
     }
 
-    setIsRecording(true);
     recordedChunksRef.current = [];
     // Khởi tạo MediaRecorder
     if (!stream || !(stream instanceof MediaStream)) {
@@ -105,7 +113,13 @@ const QuestionsPractice: React.FC = () => {
       return; // Or throw new Error("Không thể khởi tạo luồng video (MediaStream).");
     }
 
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    if (isRecording || submitting.current) return;
+    const mimeType = ['video/webm', 'video/mp4'].find(type => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type));
+    if (!mimeType) { message.error('Trình duyệt chưa hỗ trợ quay video. Vui lòng dùng trình duyệt khác.'); return; }
+    let mediaRecorder: MediaRecorder;
+    try { mediaRecorder = new MediaRecorder(stream, { mimeType }); }
+    catch { message.error('Không thể bắt đầu quay. Hãy kiểm tra camera.'); return; }
+    setIsRecording(true);
 
     mediaRecorderRef.current = mediaRecorder;
 
@@ -130,7 +144,7 @@ const QuestionsPractice: React.FC = () => {
       clearTimeout(recordTimeoutRef.current);
       recordTimeoutRef.current = null;
     }
-    mediaRecorderRef.current?.stop();
+    if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
   };
 
   const handleSaveVideo = () => {
@@ -139,15 +153,21 @@ const QuestionsPractice: React.FC = () => {
       return;
     }
 
-    const blob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+    const mime = mediaRecorderRef.current?.mimeType || 'video/webm';
+    const blob = new Blob(recordedChunksRef.current, { type: mime });
+    if (blob.size > 10 * 1024 * 1024) { message.error('Video vượt quá 10 MB. Hãy quay lại đoạn ngắn hơn.'); return; }
     const previewUrl = URL.createObjectURL(blob);
+    previewUrls.current.add(previewUrl);
+    uploadRequestId.current = null;
     // Use user.id instead of user.userId
     const userId = user?.id || user?.user_id || "unknown";
     const filename = `${examId}-${userId}-${currentWordIndex + 1}.webm`;
-    const file = new File([blob], filename, { type: "video/webm" });
+    const file = new File([blob], filename, { type: mime });
 
     setVideoList((prev) => {
       const updated = [...prev];
+      const previous = updated[currentWordIndex]?.previewUrl;
+      if (previous) { URL.revokeObjectURL(previous); previewUrls.current.delete(previous); }
       updated[currentWordIndex] = { file, previewUrl };
       return updated;
     });
@@ -161,6 +181,7 @@ const QuestionsPractice: React.FC = () => {
   };
 
   const handleConfirmSubmit = async () => {
+    if (submitting.current || isRecording) return;
     const validVideos = videoList.filter((v) => v !== null) as VideoData[];
 
     if (validVideos.length === 0) {
@@ -174,11 +195,13 @@ const QuestionsPractice: React.FC = () => {
       return;
     }
 
+    submitting.current = true;
     setLoading(true);
     try {
       const formData = new FormData();
       formData.append("examId", String(examId));
-      formData.append("userId", String(user.id || user.user_id));
+      uploadRequestId.current ??= crypto.randomUUID();
+      formData.append('requestId', uploadRequestId.current);
 
       // Build the list of vocabularyIds in order (parallel with videos)
       const vocabIds: string[] = [];
@@ -195,21 +218,7 @@ const QuestionsPractice: React.FC = () => {
 
           vocabIds.push(String(vocabId));
 
-          const now = new Date();
-          const isoPart = now
-            .toISOString()
-            .replace(/[-:.]/g, "")
-            .replace("T", "_")
-            .replace("Z", "Z");
-          const msPart = now.getTime();
-          const timestamp = `${isoPart}_${msPart}`;
-
-          // Include vocabId in filename as fallback for backend
-          const fileName = `${examId}-${user.id || user.user_id}-${index + 1}-${vocabId || "0"}-${timestamp}.webm`;
-          const file = new File([item.file], fileName, {
-            type: item.file.type,
-          });
-          formData.append("videos", file);
+          formData.append("videos", item.file);
         }
       });
 
@@ -224,8 +233,9 @@ const QuestionsPractice: React.FC = () => {
       router.push("/take-exam");
     } catch (err) {
       console.error(err);
-      message.error("Nộp bài thất bại!");
+      message.error("Chưa nộp được bài. Video vẫn được giữ tại trang này, bạn có thể thử lại.");
     }
+    submitting.current = false;
     setLoading(false);
     setConfirmModal(false);
   };
@@ -261,7 +271,7 @@ const QuestionsPractice: React.FC = () => {
                 fontWeight: 600,
                 border: "1.5px solid #2f54eb",
               }}
-              disabled={currentWordIndex === 0}
+              disabled={isRecording || loading || currentWordIndex === 0}
               onClick={() => setCurrentWordIndex((i) => i - 1)}
             >
               ← Quay lại
@@ -276,7 +286,7 @@ const QuestionsPractice: React.FC = () => {
                 fontWeight: 600,
                 border: "1.5px solid #2f54eb",
               }}
-              disabled={currentWordIndex === practiceQuestions.length - 1}
+              disabled={isRecording || loading || currentWordIndex === practiceQuestions.length - 1}
               onClick={() => setCurrentWordIndex((i) => i + 1)}
             >
               Tiếp theo →
@@ -319,7 +329,7 @@ const QuestionsPractice: React.FC = () => {
                   value={recordDuration}
                   style={{ width: 100 }}
                   onChange={setRecordDuration}
-                  disabled={isRecording}
+                  disabled={isRecording || loading}
                   options={[
                     { value: 3, label: "3 giây" },
                     { value: 4, label: "4 giây" },
@@ -330,6 +340,7 @@ const QuestionsPractice: React.FC = () => {
               <Webcam
                 ref={webcamRef}
                 audio={false}
+                onUserMediaError={() => message.error("Không truy cập được camera. Hãy kiểm tra thiết bị và quyền truy cập.")}
                 className="w-full"
                 style={{
                   width: "100%",
@@ -350,7 +361,7 @@ const QuestionsPractice: React.FC = () => {
                 <Button
                   type="primary"
                   onClick={handleStartRecording}
-                  disabled={isRecording}
+                  disabled={isRecording || loading}
                   style={{
                     minWidth: 140,
                     fontWeight: 600,
@@ -396,6 +407,7 @@ const QuestionsPractice: React.FC = () => {
               <Button
                 type="primary"
                 size="large"
+                disabled={isRecording || loading || !videoList.some(Boolean)}
                 onClick={handleSubmit}
                 style={{
                   minWidth: 200,
@@ -454,6 +466,9 @@ const QuestionsPractice: React.FC = () => {
         open={confirmModal}
         onCancel={() => setConfirmModal(false)}
         onOk={handleConfirmSubmit}
+        confirmLoading={loading}
+        closable={!loading}
+        maskClosable={!loading}
         okText="Nộp bài"
         cancelText="Tiếp tục làm bài"
         title="Xác nhận nộp bài"

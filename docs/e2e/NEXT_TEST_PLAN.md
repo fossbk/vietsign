@@ -8,6 +8,14 @@ Cập nhật nhóm 3B: đã hoàn tất trên nền `28ce10a`, **145/145 ca qua*
 
 ## Thứ tự thực hiện
 
+Cập nhật sau đợt 4B: **206/206 ca qua trên production Webpack**, gồm 32 ca mới cho upload, bảo vệ video và lỗi AI. Xem [báo cáo 4B](PRACTICE_VIDEO_REPORT.md). Kế hoạch 4B bên dưới đã được thực hiện. Migration video cũ mới được kiểm chứng trên fixture; khi triển khai production cần làm theo [hướng dẫn backend](../../backend/README.md#practice-video-upload-private-playback-and-ai-4b).
+
+Phần kiểm thử kế tiếp đề xuất:
+
+1. Điểm và tiến độ quiz/game: tái hiện sửa điểm từ client, giả mạo người học, retry đồng thời và đối chiếu điểm/tổng tiến độ từ dữ liệu server. Chốt quy tắc điểm hiện tại trước khi sửa cách tính.
+2. Metadata và lịch đề thi: thời gian bắt đầu/kết thúc, múi giờ, thời lượng, trạng thái mở/đóng và hành vi khi hết giờ đang làm bài.
+3. Các route học legacy `learn_item`/`learn_lesson`: quyền truy cập và tính nhất quán tiến độ với luồng học mới. Sau đó mở rộng Safari/mobile và camera thiết bị thật.
+
 Cập nhật 2026-12-03: **đợt 4A hoàn tất, 174/174 ca qua**, gồm 29 ca đề thi mới; xem [báo cáo 4A](EXAM_ACCESS_REPORT.md). Phần kế tiếp là **4B — video thực hành, upload và AI**, theo thứ tự:
 
 1. Tái hiện quyền đọc URL video: chưa đăng nhập, học sinh khác, giáo viên khác lớp, thành viên đã rời lớp và người có quyền; kiểm tra URL cũ lẫn URL mới.

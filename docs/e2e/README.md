@@ -4,7 +4,7 @@ Bộ test chạy ứng dụng Next.js/Express thật với MySQL, MinIO và Mail
 
 ## Chạy lại
 
-Yêu cầu Node.js 22, Docker Desktop đang chạy và các image `mysql:8.0`, `minio/minio:latest`, `axllent/mailpit:v1.27.4` có sẵn.
+Yêu cầu Node.js 22, FFmpeg/FFprobe, Docker Desktop đang chạy và các image `mysql:8.0`, `minio/minio:latest`, `axllent/mailpit:v1.27.4` có sẵn. Dùng `FFMPEG_PATH`/`FFPROBE_PATH` nếu binary không có trên PATH. Trên Windows, runner cũng nhận bản portable ở `.local-backups/tools/ffmpeg/bin/` và kiểm tra phiên bản trước khi chạy.
 
 ```powershell
 npm ci --prefix backend
@@ -19,10 +19,11 @@ Runner mặc định build production và kiểm tra TypeScript trước khi ch�
 
 Dùng `node scripts/e2e/run.cjs --webpack` khi cần production build Webpack. Đợt 4A gặp lỗi xử lý font Google của Turbopack không ổn định; lượt hồi quy cuối dùng Webpack và ghi bundler trong báo cáo. Mặc định dự án không thay đổi. Test chặn và báo lỗi với request XHR/fetch ra ngoài các origin của môi trường tạm.
 
-- Cổng localhost riêng: MySQL `33260`, MinIO `33261`, API `33262`, web `33263`, SMTP `33264`, Mailpit API `33265`. Runner dừng nếu cổng bận.
+- Cổng localhost riêng: MySQL `33260`, MinIO `33261`, API `33262`, web `33263`, SMTP `33264`, Mailpit API `33265`, AI giả lập/control `33266`, proxy gây lỗi S3 `33267`. Runner dừng nếu cổng bận.
 - Container có tên và nhãn theo từng lượt chạy; chỉ container đúng nhãn được dọn dẹp. Không dùng database ứng dụng hay volume có sẵn.
-- Schema nền chứa DDL của 58 bảng; `fixtures/learning.sql` bổ sung cột bài học và bảng liên kết chủ đề phục vụ luồng học. Hash schema và migration bổ sung được ghi trong báo cáo/manifest. Curriculum M1–M4, AI, email ngoài hệ thống và Supabase chưa nằm trong phạm vi này; email recovery được kiểm chứng bằng SMTP capture nội bộ.
+- Schema nền chứa DDL của 58 bảng; `fixtures/learning.sql` bổ sung cột bài học và bảng liên kết chủ đề phục vụ luồng học. Hash schema và migration bổ sung được ghi trong báo cáo/manifest. Curriculum M1–M4, độ chính xác AI thật, email ngoài hệ thống và Supabase chưa nằm trong phạm vi này; email recovery được kiểm chứng bằng SMTP capture nội bộ.
 - AI worker được tắt bằng `CURRICULUM_AI_WORKER_ENABLED=false`; sau khi hợp nhất với main, worker chỉ bật khi biến này là `true`, theo quy tắc khởi động hiện tại của main.
+- Worker AI bài thi thực hành chạy thành tiến trình độc lập trong runner để kiểm tra restart. Chỉ gọi HTTP AI giả lập cục bộ; proxy S3 chuyển request thật tới MinIO tạm và có thể gây lỗi theo test. Runner dừng worker trước khi dọn tiến trình cha và ba container.
 - Mỗi lượt chạy tạo mật khẩu/token ngẫu nhiên. Fixture và log riêng nằm trong `.local-backups/web-e2e/<runId>/`; trace/report thô nằm trong `frontend/test-results/web/<runId>/`. Các thư mục này bị Git bỏ qua vì có thể chứa thông tin phiên test.
 
 Lưu báo cáo đã loại thông tin xác thực:
@@ -41,7 +42,7 @@ Kết quả JSON được lưu vào `docs/e2e/runs/`. Mỗi báo cáo có hash m
 - UI học tập: giáo viên tạo bài, học sinh đọc nội dung sau reload, học chủ đề và lưu tiến độ; chặn URL ngoài quyền; gỡ chủ đề rồi kiểm tra quyền sau reload.
 - API học tập: quyền đọc lớp/chủ đề/bài học và tổng số kết quả, thành viên đã rời lớp, nội dung riêng tư/chia sẻ, chuyển bài sang lớp khác, gán chủ đề và sắp xếp bài không ghi dở dang, gỡ liên kết lớp kiểu cũ, quyền từ vựng, tiến độ và kết quả quiz/game theo người đăng nhập.
 
-Test lỗi luôn làm lệnh trả exit code 1; không chuyển sang skip hoặc expected-failure để che lỗi. Các báo cáo trước đây ghi nhận kết quả tại từng thời điểm; xem [báo cáo đề thi mới nhất](EXAM_ACCESS_REPORT.md) để biết trạng thái hiện tại.
+Test lỗi luôn làm lệnh trả exit code 1; không chuyển sang skip hoặc expected-failure để che lỗi. Các báo cáo trước đây ghi nhận kết quả tại từng thời điểm; xem [báo cáo video thực hành mới nhất](PRACTICE_VIDEO_REPORT.md) để biết trạng thái hiện tại.
 
 Đợt học tập bổ sung 29 ca (26 API, 3 UI), nâng bộ test lên 66 ca. Xem [báo cáo quyền truy cập và học tập](LEARNING_ACCESS_REPORT.md) để biết kết quả và giới hạn kiểm chứng.
 
@@ -54,3 +55,5 @@ Nhóm vòng đời xác thực bổ sung 29 ca (24 API, 5 UI), nâng bộ test l
 Chưa kiểm chứng toàn bộ web, mọi route dùng middleware phân quyền cũ, đa trình duyệt, mobile, email thực hoặc dữ liệu production.
 
 Đợt 4A bổ sung 29 ca (26 API, 3 UI): ngân hàng câu hỏi, quyền đề thi/đáp án, nộp trắc nghiệm/retry, kết quả và quyền chấm thực hành. **174/174 ca qua trên production Webpack**, gồm 144 API và 30 UI. Xem [báo cáo đợt 4A](EXAM_ACCESS_REPORT.md) và migration `database/migrations/20261203_add_exam_submission_request.sql`. Video thực hành, upload và AI là đợt 4B tiếp theo, chưa được xác nhận bởi kết quả này.
+
+Đợt 4B bổ sung 32 ca (29 API, 3 UI), nâng tổng lên **206/206 ca qua trên production Webpack**: 173 API và 33 UI. Kiểm tra upload/rollback/retry, video riêng tư và migration video cũ, giới hạn file/thời lượng, ngắt upload, AI timeout/lỗi/restart và chấm bài trong trình duyệt. Xem [báo cáo 4B](PRACTICE_VIDEO_REPORT.md), [run cuối](runs/700c96ae714abd41.json) và [hướng dẫn triển khai](../../backend/README.md#practice-video-upload-private-playback-and-ai-4b). AI thật và migration dữ liệu production chưa được thực hiện.

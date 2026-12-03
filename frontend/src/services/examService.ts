@@ -192,3 +192,9 @@ export async function fetchExamReview(examId: number, studentId: number) {
     throw error;
   }
 }
+
+export async function fetchPracticeVideoTicket(mappingId: number) {
+  const ticket = await ExamModel.getPracticeVideoTicket(mappingId);
+  const { getAPIBaseURL } = await import('@/core/config/api');
+  return `${getAPIBaseURL().replace(/\/$/, '')}${ticket.url}`;
+}
