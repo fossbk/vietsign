@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: jin312/vietsign-fe:v1.1.90
+          image: jin312/vietsign-fe:v1.1.91
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
