@@ -1,17 +1,5 @@
-import dynamic from "next/dynamic";
-import Loading from "@/app/loading";
 import { DashboardLayout } from "@/shared/components/layout";
-
-const PracticeModeSelection = dynamic(
-  () =>
-    import("@/features/practice").then((mod) => ({
-      default: mod.PracticeModeSelection,
-    })),
-  {
-    loading: () => <Loading />,
-
-  }
-);
+import { PracticeModeSelection } from "@/features/practice";
 
 export const metadata = {
   title: "Luyện tập - VietSignSchool",

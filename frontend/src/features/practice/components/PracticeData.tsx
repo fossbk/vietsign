@@ -563,10 +563,15 @@ const PracticeData: React.FC = () => {
 
   return (
     <>
-      <Tabs defaultActiveKey="1">
-        <Tabs.TabPane tab="Luyện tập từ vựng" key="1">
-          <div className="relative flex h-[600px] items-start justify-between gap-4 overflow-hidden bg-gray-2">
-            <div className="flex w-1/2 flex-col justify-start">
+      <Tabs
+        defaultActiveKey="1"
+        items={[
+          {
+            key: "1",
+            label: "Luyện tập từ vựng",
+            children: (
+          <div className="relative flex flex-col lg:flex-row min-h-[600px] items-start justify-between gap-6 bg-gray-2">
+            <div className="flex w-full lg:w-1/2 flex-col justify-start">
               <div className="mb-2 flex justify-between items-center text-xl font-semibold">
                 <div>Dữ liệu mẫu</div>
                 <div className="flex items-center gap-2">
@@ -712,7 +717,7 @@ const PracticeData: React.FC = () => {
                 )}
               </div>
             </div>
-            <div className="w-1/2">
+            <div className="w-full lg:w-1/2">
               {!webcamReady && (
                 <div className="flex justify-center">
                   <Spin />
@@ -740,8 +745,8 @@ const PracticeData: React.FC = () => {
                 }) => {
                   recordingStatusRef.current = status;
                   return (
-                    <div className="mt-3 object-contain overflow-y-auto max-h-[200px]">
-                      <div className="flex gap-2 items-center">
+                    <div className="mt-3">
+                      <div className="flex flex-wrap gap-2 items-center">
                         <p>Trạng thái video: {status}</p>
                         <Select
                           defaultValue={5}
@@ -848,7 +853,7 @@ const PracticeData: React.FC = () => {
               />
 
               <Modal
-                visible={uploadModalVisible}
+                open={uploadModalVisible}
                 title="Tải video"
                 onCancel={() => setUploadModalVisible(false)}
                 footer={[
@@ -882,11 +887,15 @@ const PracticeData: React.FC = () => {
               </Modal>
             </div>
           </div>
-        </Tabs.TabPane>
-        <Tabs.TabPane tab="Luyện tập theo bảng chữ cái" key="2">
-          <LearningData />
-        </Tabs.TabPane>
-      </Tabs>
+            ),
+          },
+          {
+            key: "2",
+            label: "Luyện tập theo bảng chữ cái",
+            children: <LearningData />,
+          },
+        ]}
+      />
 
       <Modal
         open={isStatsModalOpen}
@@ -1034,13 +1043,13 @@ const PracticeData: React.FC = () => {
         <div className="w-full ">
           <Spin spinning={mutationDetectAI.isPending}>
             <div className="mb-4 flex items-center justify-between gap-4 text-[60px] font-bold">
-              <div className="w-1/2">
+              <div className="w-full lg:w-1/2">
                 <div className=" text-[20px]">Từ cần biểu diễn</div>
                 <div className=" text-[24px] text-primary">
                   {modalVideo.vocabularyContent}
                 </div>
               </div>
-              <div className="w-1/2">
+              <div className="w-full lg:w-1/2">
                 <div className="w-1/2 text-[20px]">Từ nhận diện</div>
                 <div className="text-[24px] text-primary">
                   {resultContent.content}
