@@ -5,8 +5,8 @@ metadata:
 data:
   config.js: |
     window.ENV = {
-      NEXT_PUBLIC_API_ROOT: "https://vietsign.ibme.edu.vn/user-service",
-      NEXT_PUBLIC_API_ROOT_NODE: "https://vietsign.ibme.edu.vn/user-service",
+      NEXT_PUBLIC_API_ROOT: "https://vietsign.emr.edu.vn/user-service",
+      NEXT_PUBLIC_API_ROOT_NODE: "https://vietsign.emr.edu.vn/user-service",
       NEXT_PUBLIC_SUPABASE_URL: "https://yquscrbjluhkeslhagnz.supabase.co",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY: "sb_publishable_UrRQWweNkHXcHz4yg6olUg_3QKdjxi4"
     };

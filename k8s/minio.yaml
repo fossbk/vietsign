@@ -37,13 +37,17 @@ spec:
     spec:
       containers:
         - name: minio
-          # Dùng latest để dev ok, nhưng lên Production cần cố định version cụ thể (VD: quay.io/minio/minio:RELEASE.2024-...)
-          image: minio/minio:latest
+          # Pinned official MinIO RELEASE.2025-10-15T17-29-55Z (patches CVE-2025-62506, Console enabled)
+          # via verified pullable multi-arch digest (Docker Hub minio/minio & Quay return 401/pull access denied).
+          # Operator fallbacks (see k8s/README.md): use a server-cached digest or build from scripts/release/minio/Dockerfile with MINIO_BROWSER enabled.
+          image: coollabsio/minio:RELEASE.2025-10-15T17-29-55Z@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
+          imagePullPolicy: IfNotPresent
           args:
             - server
             - /data
             - --console-address
             - ":9001"
+          # Credentials are provisioned cluster-only via Secret/minio-secret (never committed to git; see k8s/README.md).
           env:
             - name: MINIO_ROOT_USER
               valueFrom:
@@ -89,12 +93,18 @@ spec:
           volumeMounts:
             - name: minio-data
               mountPath: /data
+  # -- STORAGE RETENTION (reclaimPolicy: Retain) --
+  # The default local-path StorageClass uses reclaimPolicy: Delete, which wipes host media under
+  # /opt/local-path-provisioner/... if the PVC is deleted. Immediately after minio-data-minio-0 binds,
+  # patch its PersistentVolume to Retain (see k8s/README.md):
+  #   kubectl patch pv "$(kubectl get pvc minio-data-minio-0 -o jsonpath='{.spec.volumeName}')" \
+  #     -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
   volumeClaimTemplates:
     - metadata:
         name: minio-data
       spec:
         accessModes: ["ReadWriteOnce"]
-        storageClassName: "local-path" # Hãy chắc chắn server hỗ trợ local-path
+        storageClassName: "local-path" # Preserved for existing single-node clusters; patch bound PV to reclaimPolicy: Retain
         resources:
           requests:
-            storage: 50Gi # Tùy chỉnh dung lượng lưu trữ
+            storage: 50Gi # Baseline storage; adjust before first apply if media + headroom exceeds 35Gi
