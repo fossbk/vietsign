@@ -39,7 +39,7 @@ spec:
         - name: minio
           # Pinned official MinIO RELEASE.2025-10-15T17-29-55Z (patches CVE-2025-62506, Console enabled)
           # via verified pullable multi-arch digest (Docker Hub minio/minio & Quay return 401/pull access denied).
-          # Operator fallbacks (see k8s/README.md): use a server-cached digest or build from scripts/release/minio/Dockerfile with MINIO_BROWSER enabled.
+          # Operator fallbacks (see k8s/README.md): use a server-cached digest or build a production image from the pinned official MinIO Go source commit with Console enabled.
           image: coollabsio/minio:RELEASE.2025-10-15T17-29-55Z@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
           imagePullPolicy: IfNotPresent
           args:
