@@ -3,7 +3,7 @@
 const path = require('node:path');
 
 const DEFAULT_BUCKET = 'vietsign';
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+const RAW_HTTP_URL_RE = /^(https?):\/\/([^/?#]+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i;
 
 const CONTENT_TYPES = Object.freeze({
   '.mp4': 'video/mp4',
@@ -67,6 +67,15 @@ function decodeAndBuildLegacyResult(rawUrl, encodedSegments, sourcePattern) {
 
   const decodedSegments = [];
   for (const segment of encodedSegments) {
+    if (segment === '.' || segment === '..' || segment.includes('\\')) {
+      return {
+        kind: 'invalid_legacy',
+        originalUrl: rawUrl,
+        sourcePattern,
+        reason: `Unsafe raw path segment: ${segment}`,
+      };
+    }
+
     let decoded;
     try {
       decoded = decodeURIComponent(segment);
@@ -78,6 +87,7 @@ function decodeAndBuildLegacyResult(rawUrl, encodedSegments, sourcePattern) {
         reason: `Malformed percent-encoding in segment: ${segment}`,
       };
     }
+
     if (decoded.includes('/')) {
       return {
         kind: 'invalid_legacy',
@@ -121,6 +131,12 @@ function parseLegacyMediaUrl(rawUrl, options = {}) {
     return { kind: 'already_relative', originalUrl: rawUrl };
   }
 
+  // Parse raw path BEFORE WHATWG URL dot-segment normalization so traversal like a/%2e%2e/x is caught.
+  const rawMatch = trimmed.match(RAW_HTTP_URL_RE);
+  if (!rawMatch) {
+    return { kind: 'non_legacy', originalUrl: rawUrl };
+  }
+
   let parsed;
   try {
     parsed = new URL(trimmed);
@@ -128,42 +144,62 @@ function parseLegacyMediaUrl(rawUrl, options = {}) {
     return { kind: 'non_legacy', originalUrl: rawUrl };
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { kind: 'non_legacy', originalUrl: rawUrl };
-  }
-
+  const protocol = parsed.protocol.toLowerCase();
   const host = parsed.hostname.toLowerCase();
-  const pathSegments = parsed.pathname.split('/').filter((segment) => segment.length > 0);
+  const rawPathname = rawMatch[3] || '/';
+  const rawQuery = rawMatch[4] || '';
+  const rawHash = rawMatch[5] || '';
+  const pathSegments = rawPathname.split('/').filter((segment) => segment.length > 0);
   const recognizedBuckets = new Set([DEFAULT_BUCKET, bucketName]);
 
+  let sourcePattern = null;
+  let keySegments = null;
+
   if (host === 'wesign.ibme.edu.vn' && pathSegments[0] === 'upload') {
+    sourcePattern = 'wesign_upload';
     const rest = pathSegments.slice(1);
     if (rest.length < 2) {
       return {
         kind: 'invalid_legacy',
         originalUrl: rawUrl,
-        sourcePattern: 'wesign_upload',
+        sourcePattern,
         reason: 'Legacy wesign upload URL must include prefix and filename',
       };
     }
-    const keySegments = recognizedBuckets.has(rest[0]) ? rest.slice(1) : rest;
-    return decodeAndBuildLegacyResult(rawUrl, keySegments, 'wesign_upload');
-  }
-
-  if (
-    LOCAL_HOSTS.has(host) &&
+    keySegments = recognizedBuckets.has(rest[0]) ? rest.slice(1) : rest;
+  } else if (
+    protocol === 'http:' &&
+    host === 'localhost' &&
     parsed.port === '8080' &&
     pathSegments[0] === 'upload' &&
     recognizedBuckets.has(pathSegments[1])
   ) {
-    return decodeAndBuildLegacyResult(rawUrl, pathSegments.slice(2), 'localhost_upload_proxy');
+    sourcePattern = 'localhost_upload_proxy';
+    keySegments = pathSegments.slice(2);
+  } else if (
+    protocol === 'http:' &&
+    host === 'localhost' &&
+    parsed.port === '9000' &&
+    recognizedBuckets.has(pathSegments[0])
+  ) {
+    sourcePattern = 'localhost_minio_direct';
+    keySegments = pathSegments.slice(1);
   }
 
-  if (LOCAL_HOSTS.has(host) && parsed.port === '9000' && recognizedBuckets.has(pathSegments[0])) {
-    return decodeAndBuildLegacyResult(rawUrl, pathSegments.slice(1), 'localhost_minio_direct');
+  if (!sourcePattern) {
+    return { kind: 'non_legacy', originalUrl: rawUrl };
   }
 
-  return { kind: 'non_legacy', originalUrl: rawUrl };
+  if (rawQuery || rawHash) {
+    return {
+      kind: 'invalid_legacy',
+      originalUrl: rawUrl,
+      sourcePattern,
+      reason: 'Legacy media URL with query string or fragment cannot be safely rewritten',
+    };
+  }
+
+  return decodeAndBuildLegacyResult(rawUrl, keySegments, sourcePattern);
 }
 
 function detectContentType(filePathOrKey) {
