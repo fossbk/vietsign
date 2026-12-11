@@ -33,7 +33,7 @@ Do **not** switch back to `minio/minio:latest` or `quay.io/minio/minio:*` — bo
 Operator fallbacks if the target host is air-gapped or prefers a locally built image:
 
 1. **Server-cached image digest:** inspect images already cached in containerd (`sudo ctr -n k8s.io images ls | grep minio`) and point `StatefulSet/minio` at that immutable `@sha256:...` digest.
-2. **Source build from pinned MinIO commit:** adapt `scripts/release/minio/Dockerfile` (pinned to `RELEASE.2025-10-15T17-29-55Z`, commit `9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a`) without `MINIO_BROWSER=off` so `--console-address :9001` serves the web Console, load it into containerd, and reference its local pinned tag/digest.
+2. **Source build from pinned MinIO Go commit:** build a dedicated production image from official `github.com/minio/minio@9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a` (`RELEASE.2025-10-15T17-29-55Z`) with the web Console enabled (`MINIO_BROWSER` unset/on so `--console-address :9001` works) and `/data` directory permissions matching the container user, then load it into containerd and reference its pinned tag or `@sha256:` digest. Do **not** deploy `scripts/release/minio/Dockerfile` directly — that image is a disposable CI-only fixture running with `MINIO_BROWSER=off` and non-root UID `65532:65532`.
 
 ## 3. Protect MinIO Storage with `reclaimPolicy: Retain`
 
