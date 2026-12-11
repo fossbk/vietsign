@@ -8,6 +8,7 @@ const {
   normalizeObjectKey,
   detectContentType,
 } = require('./urlRules.cjs');
+const { indexBucketObjects } = require('./storage.cjs');
 
 const JUNK_FILE_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
 const JUNK_DIR_NAMES = new Set(['__macosx']);
@@ -231,15 +232,7 @@ async function ingestMedia({
 
   const scan = await scanSourceDirectories(sources);
   const existingList = await storage.listObjects(bucketName);
-  const existingByKey = new Map();
-  const nonNfcBucketKeys = [];
-
-  for (const obj of existingList) {
-    existingByKey.set(obj.key, obj);
-    if (obj.key !== obj.key.normalize('NFC')) {
-      nonNfcBucketKeys.push(obj.key);
-    }
-  }
+  const { byKey: existingByKey, nonNfcBucketKeys } = indexBucketObjects(existingList);
 
   const alreadyPresent = [];
   const toUpload = [];

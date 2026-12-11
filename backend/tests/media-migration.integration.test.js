@@ -84,23 +84,16 @@ async function createAllTwelveLegacyTables(db) {
 
 async function emptyAndRemoveBucket(client, bucketName) {
   if (!(await client.bucketExists(bucketName))) return;
-  const keys = await new Promise((resolve, reject) => {
-    const names = [];
-    const stream = client.listObjectsV2(bucketName, '', true);
-    stream.on('data', (obj) => {
-      if (obj && obj.name) names.push(obj.name);
-    });
-    stream.on('error', reject);
-    stream.on('end', () => resolve(names));
-  });
-  for (const key of keys) {
-    await client.removeObject(bucketName, key);
+  const storage = createMinioStorage(client);
+  const objects = await storage.listObjects(bucketName);
+  for (const obj of objects) {
+    await client.removeObject(bucketName, obj.key);
   }
   await client.removeBucket(bucketName);
 }
 
 test(
-  'Seam 2 Integration: audited media ingestion and 12-table MySQL URL migration CLI (dry-run -> backup guard -> apply -> idempotent rerun)',
+  'audited media ingestion and 12-table MySQL URL migration CLI (dry-run -> backup guard -> apply -> idempotent rerun)',
   { skip: !testDbUrl || !testMinioPort },
   async (t) => {
     const baseDbUrl = new URL(testDbUrl);
@@ -284,7 +277,10 @@ test(
         });
 
       const backupFile = path.join(tmpDir, 'pre-migration-backup.sql');
-      fs.writeFileSync(backupFile, '-- verified pre-migration mysqldump fixture\nSELECT 1;\n');
+      fs.writeFileSync(
+        backupFile,
+        '-- MySQL dump 10.13\n/*!40101 SET NAMES utf8mb4 */;\nCREATE TABLE vocabulary_video (vocabulary_video_id BIGINT);\n',
+      );
 
       await t.test('default dry-run scans all 12 tables and source dir without modifying MinIO or MySQL', async () => {
         const dryReportPath = path.join(reportDir, 'dry-run.json');
@@ -305,11 +301,15 @@ test(
         assert.equal(report.ingest.summary.uploaded, 0);
         assert.equal(report.ingest.summary.conflicts, 1);
         assert.equal(report.migration.summary.tablesScanned, 12);
+        assert.equal(report.migration.summary.rowsScanned, 15);
         assert.equal(report.migration.summary.matchedRows, 1); // only pre-existing hust-app/OIP.jpg
+        assert.equal(report.migration.summary.matchedFields, 1);
         assert.equal(report.migration.summary.updatedRows, 0);
+        assert.equal(report.migration.summary.updatedFields, 0);
         assert.equal(report.migration.summary.alreadyRelativeRows, 1);
         assert.equal(report.migration.summary.nonLegacyRows, 1);
-        assert.equal(report.migration.summary.missingMediaRows, 14);
+        assert.equal(report.migration.summary.missingMediaRows, 13);
+        assert.equal(report.migration.summary.missingMediaFields, 14);
 
         // Confirm zero MinIO uploads and zero MySQL writes happened
         const storage = createMinioStorage(minioClient);
@@ -349,7 +349,8 @@ test(
         assert.equal(report.mode, 'apply');
         assert.equal(report.ingest.summary.uploaded, 12);
         assert.equal(report.ingest.summary.conflicts, 1);
-        assert.equal(report.migration.summary.updatedRows, 14);
+        assert.equal(report.migration.summary.updatedRows, 12);
+        assert.equal(report.migration.summary.updatedFields, 14);
         assert.equal(report.migration.summary.alreadyRelativeRows, 1);
         assert.equal(report.migration.summary.missingMediaRows, 1);
 
@@ -487,7 +488,9 @@ test(
         assert.equal(report2.ingest.summary.alreadyPresent, 12);
         assert.equal(report2.ingest.summary.conflicts, 1);
         assert.equal(report2.migration.summary.updatedRows, 1);
-        assert.equal(report2.migration.summary.alreadyRelativeRows, 15);
+        assert.equal(report2.migration.summary.updatedFields, 1);
+        assert.equal(report2.migration.summary.alreadyRelativeRows, 13);
+        assert.equal(report2.migration.summary.alreadyRelativeFields, 15);
         assert.equal(report2.migration.summary.missingMediaRows, 0);
 
         const [[row1873]] = await db.query(
@@ -510,7 +513,9 @@ test(
         const report3 = JSON.parse(fs.readFileSync(applyReport3Path, 'utf8'));
         assert.equal(report3.ingest.summary.uploaded, 0);
         assert.equal(report3.migration.summary.updatedRows, 0);
-        assert.equal(report3.migration.summary.alreadyRelativeRows, 16);
+        assert.equal(report3.migration.summary.updatedFields, 0);
+        assert.equal(report3.migration.summary.alreadyRelativeRows, 14);
+        assert.equal(report3.migration.summary.alreadyRelativeFields, 16);
         assert.equal(report3.migration.summary.missingMediaRows, 0);
       });
     } finally {

@@ -1,15 +1,22 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const path = require('node:path');
+const { requireBackendDep } = require('./deps.cjs');
 
-function requireBackendDep(packageName) {
-  try {
-    return require(packageName);
-  } catch (err) {
-    if (err.code !== 'MODULE_NOT_FOUND') throw err;
-    return require(path.resolve(__dirname, '../../backend/node_modules', packageName));
+function indexBucketObjects(bucketObjects) {
+  const byKey = new Map();
+  const presentKeys = new Set();
+  const nonNfcBucketKeys = [];
+
+  for (const obj of bucketObjects) {
+    byKey.set(obj.key, obj);
+    presentKeys.add(obj.key);
+    if (obj.key !== obj.key.normalize('NFC')) {
+      nonNfcBucketKeys.push(obj.key);
+    }
   }
+
+  return { byKey, presentKeys, nonNfcBucketKeys };
 }
 
 function createMinioClient(config) {
@@ -89,7 +96,7 @@ function createMinioStorage(clientOrConfig) {
 }
 
 module.exports = {
-  requireBackendDep,
+  indexBucketObjects,
   createMinioClient,
   createMinioStorage,
 };

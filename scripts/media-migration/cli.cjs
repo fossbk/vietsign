@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DEFAULT_BUCKET } = require('./urlRules.cjs');
-const { requireBackendDep, createMinioStorage } = require('./storage.cjs');
+const { requireBackendDep } = require('./deps.cjs');
+const { createMinioStorage } = require('./storage.cjs');
 const { parseSourceSpec, ingestMedia } = require('./ingest.cjs');
 const { validateBackupGuard, migrateDatabaseMedia } = require('./migrate.cjs');
 
@@ -37,20 +38,32 @@ Options:
 
 const COMMANDS = new Set(['dry-run', 'apply', 'ingest', 'migrate', 'help']);
 
-const VALUE_OPTIONS = new Set([
-  '--source',
-  '--backup-file',
-  '--backup-sha256',
-  '--db-url',
-  '--bucket',
-  '--minio-endpoint',
-  '--minio-port',
-  '--minio-use-ssl',
-  '--minio-access-key',
-  '--minio-secret-key',
-  '--report',
-  '--missing-report',
-]);
+const VALUE_OPTION_MAP = Object.freeze({
+  '--backup-file': 'backupFile',
+  '--backup-sha256': 'backupSha256',
+  '--db-url': 'dbUrl',
+  '--bucket': 'bucket',
+  '--minio-endpoint': 'minioEndpoint',
+  '--minio-port': 'minioPort',
+  '--minio-use-ssl': 'minioUseSsl',
+  '--minio-access-key': 'minioAccessKey',
+  '--minio-secret-key': 'minioSecretKey',
+  '--report': 'reportPath',
+  '--missing-report': 'missingReportPath',
+});
+
+function resolveApplyMode(command, applyFlag, dryRunFlag) {
+  if (applyFlag && dryRunFlag) {
+    throw new Error('Cannot combine --apply and --dry-run');
+  }
+  if (command === 'apply' && dryRunFlag) {
+    throw new Error('Cannot combine "apply" command with --dry-run');
+  }
+  if (command === 'dry-run' && applyFlag) {
+    throw new Error('Cannot combine "dry-run" command with --apply');
+  }
+  return command === 'apply' || applyFlag;
+}
 
 function parseCliArgs(argv = []) {
   const args = [...argv];
@@ -69,22 +82,11 @@ function parseCliArgs(argv = []) {
 
   const parsed = {
     command,
-    apply: command === 'apply',
-    dryRunFlag: false,
-    applyFlag: false,
+    apply: false,
     sources: [],
-    backupFile: undefined,
-    backupSha256: undefined,
-    dbUrl: undefined,
-    bucket: undefined,
-    minioEndpoint: undefined,
-    minioPort: undefined,
-    minioUseSsl: undefined,
-    minioAccessKey: undefined,
-    minioSecretKey: undefined,
-    reportPath: undefined,
-    missingReportPath: undefined,
   };
+  let applyFlag = false;
+  let dryRunFlag = false;
 
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i];
@@ -92,78 +94,34 @@ function parseCliArgs(argv = []) {
       return { command: 'help' };
     }
     if (token === '--apply') {
-      parsed.applyFlag = true;
+      applyFlag = true;
       continue;
     }
     if (token === '--dry-run') {
-      parsed.dryRunFlag = true;
+      dryRunFlag = true;
       continue;
     }
-    if (!VALUE_OPTIONS.has(token)) {
+
+    const isSource = token === '--source';
+    const targetField = VALUE_OPTION_MAP[token];
+    if (!isSource && !targetField) {
       throw new Error(`Unknown option: ${token}`);
     }
+
     const value = args[i + 1];
     if (value === undefined || value.startsWith('--')) {
       throw new Error(`Option ${token} requires a value`);
     }
     i += 1;
 
-    switch (token) {
-      case '--source':
-        parsed.sources.push(value);
-        break;
-      case '--backup-file':
-        parsed.backupFile = value;
-        break;
-      case '--backup-sha256':
-        parsed.backupSha256 = value;
-        break;
-      case '--db-url':
-        parsed.dbUrl = value;
-        break;
-      case '--bucket':
-        parsed.bucket = value;
-        break;
-      case '--minio-endpoint':
-        parsed.minioEndpoint = value;
-        break;
-      case '--minio-port':
-        parsed.minioPort = value;
-        break;
-      case '--minio-use-ssl':
-        parsed.minioUseSsl = value;
-        break;
-      case '--minio-access-key':
-        parsed.minioAccessKey = value;
-        break;
-      case '--minio-secret-key':
-        parsed.minioSecretKey = value;
-        break;
-      case '--report':
-        parsed.reportPath = value;
-        break;
-      case '--missing-report':
-        parsed.missingReportPath = value;
-        break;
-      default:
-        throw new Error(`Unhandled option: ${token}`);
+    if (isSource) {
+      parsed.sources.push(value);
+    } else {
+      parsed[targetField] = value;
     }
   }
 
-  if (parsed.applyFlag && parsed.dryRunFlag) {
-    throw new Error('Cannot combine --apply and --dry-run');
-  }
-  if (command === 'apply' && parsed.dryRunFlag) {
-    throw new Error('Cannot combine "apply" command with --dry-run');
-  }
-  if (command === 'dry-run' && parsed.applyFlag) {
-    throw new Error('Cannot combine "dry-run" command with --apply');
-  }
-
-  if (parsed.applyFlag) {
-    parsed.apply = true;
-  }
-
+  parsed.apply = resolveApplyMode(command, applyFlag, dryRunFlag);
   if (command === 'ingest' && parsed.sources.length === 0) {
     throw new Error('ingest command requires at least one --source <dir|prefix=dir>');
   }
@@ -252,9 +210,10 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
     ((parsed.command === 'dry-run' || parsed.command === 'apply') && parsed.sources.length > 0);
   const runMigrate = parsed.command !== 'ingest';
 
-  // Fail fast on backup guard BEFORE uploading or touching MySQL in apply mode.
+  // Fail fast and hash backup ONCE before uploading or touching MySQL in apply mode.
+  let verifiedBackup = null;
   if (runMigrate && parsed.apply) {
-    validateBackupGuard({
+    verifiedBackup = validateBackupGuard({
       backupFile: parsed.backupFile,
       backupSha256: parsed.backupSha256,
     });
@@ -296,6 +255,7 @@ async function runCli(argv = process.argv.slice(2), env = process.env) {
         apply: parsed.apply,
         backupFile: parsed.backupFile,
         backupSha256: parsed.backupSha256,
+        verifiedBackup,
         pendingUploadKeys,
       });
     } finally {
