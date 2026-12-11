@@ -6,7 +6,7 @@ function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function hasPathTraversal(key) {
+function isUnsafeObjectKey(key) {
   if (typeof key !== "string" || key.length === 0) {
     return true;
   }
@@ -95,33 +95,49 @@ async function resolveMinioObject(minioClient, bucket, rawKey) {
   throw lastNotFound;
 }
 
+function clearStreamHeaders(res) {
+  res.removeHeader("Content-Range");
+  res.removeHeader("Content-Length");
+  res.removeHeader("Accept-Ranges");
+  res.removeHeader("Content-Type");
+}
+
+function pipeMinioStream(dataStream, res) {
+  dataStream.on("error", (streamErr) => {
+    console.error("MinIO stream error:", streamErr);
+    if (!res.headersSent) {
+      clearStreamHeaders(res);
+      res.status(500).send("Error retrieving file");
+    } else {
+      res.destroy(streamErr);
+    }
+  });
+  res.on("close", () => {
+    if (!res.writableEnded && typeof dataStream.destroy === "function") {
+      dataStream.destroy();
+    }
+  });
+  return dataStream.pipe(res);
+}
+
 function createUploadProxyRouter(options = {}) {
   const router = express.Router();
-  const getStorage = () => {
-    if (options.minioClient && options.bucketName) {
-      return { minioClient: options.minioClient, bucketName: options.bucketName };
-    }
-    const defaults = require("../utils/minio");
-    return {
-      minioClient: options.minioClient || defaults.minioClient,
-      bucketName: options.bucketName || defaults.bucketName,
-    };
-  };
-
-  const bucketName = options.bucketName || require("../utils/minio").bucketName;
+  const storageDefaults =
+    options.minioClient && options.bucketName ? null : require("../utils/minio");
+  const minioClient = options.minioClient || storageDefaults.minioClient;
+  const bucketName = options.bucketName || storageDefaults.bucketName;
   const uploadsDir = options.uploadsDir || path.join(__dirname, "../../uploads");
-  const getGuards = () => (Array.isArray(options.guards) ? options.guards : defaultGuards());
+  const guards = Array.isArray(options.guards) ? options.guards : defaultGuards();
 
   const streamUploadedObject = async (req, res, rawObjectKey) => {
-    if (hasPathTraversal(rawObjectKey)) {
+    if (isUnsafeObjectKey(rawObjectKey)) {
       return res.sendStatus(403);
     }
     const normalizedKey = rawObjectKey.normalize("NFC");
-    if (hasPathTraversal(normalizedKey)) {
+    if (isUnsafeObjectKey(normalizedKey)) {
       return res.sendStatus(403);
     }
 
-    const guards = getGuards();
     if (!(await runGuards(guards, req, res, normalizedKey))) {
       return;
     }
@@ -141,20 +157,28 @@ function createUploadProxyRouter(options = {}) {
       if (!fs.statSync(resolved).isFile()) {
         continue;
       }
-      const relativeKey = relative.split(path.sep).join("/").normalize("NFC");
-      if (!(await runGuards(guards, req, res, relativeKey))) {
-        return;
+      const rawRelativeKey = relative.split(path.sep).join("/");
+      const normalizedRelativeKey = rawRelativeKey.normalize("NFC");
+      for (const guardedKey of new Set([normalizedRelativeKey, rawRelativeKey])) {
+        if (!(await runGuards(guards, req, res, guardedKey))) {
+          return;
+        }
       }
       return res.sendFile(resolved);
     }
 
-    const { minioClient, bucketName: activeBucket } = getStorage();
     try {
       const { stat, objectKey: resolvedKey } = await resolveMinioObject(
         minioClient,
-        activeBucket,
+        bucketName,
         rawObjectKey,
       );
+      if (resolvedKey !== normalizedKey) {
+        if (!(await runGuards(guards, req, res, resolvedKey))) {
+          return;
+        }
+      }
+
       const size = Number(stat.size);
       res.setHeader("Accept-Ranges", "bytes");
       const contentType = stat?.metaData?.["content-type"] || stat?.metaData?.["Content-Type"];
@@ -175,7 +199,7 @@ function createUploadProxyRouter(options = {}) {
           return res.end();
         }
         const dataStream = await minioClient.getPartialObject(
-          activeBucket,
+          bucketName,
           resolvedKey,
           range.start,
           range.length,
@@ -183,20 +207,7 @@ function createUploadProxyRouter(options = {}) {
         res.status(206);
         res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
         res.setHeader("Content-Length", range.length);
-        dataStream.on("error", (streamErr) => {
-          console.error("MinIO stream error:", streamErr);
-          if (!res.headersSent) {
-            res.status(500).send("Error retrieving file");
-          } else {
-            res.destroy(streamErr);
-          }
-        });
-        res.on("close", () => {
-          if (!res.writableEnded && typeof dataStream.destroy === "function") {
-            dataStream.destroy();
-          }
-        });
-        return dataStream.pipe(res);
+        return pipeMinioStream(dataStream, res);
       }
 
       if (req.method === "HEAD") {
@@ -205,29 +216,19 @@ function createUploadProxyRouter(options = {}) {
         }
         return res.status(200).end();
       }
-      const dataStream = await minioClient.getObject(activeBucket, resolvedKey);
+      const dataStream = await minioClient.getObject(bucketName, resolvedKey);
       if (Number.isFinite(size) && size >= 0) {
         res.setHeader("Content-Length", size);
       }
-      dataStream.on("error", (streamErr) => {
-        console.error("MinIO stream error:", streamErr);
-        if (!res.headersSent) {
-          res.status(500).send("Error retrieving file");
-        } else {
-          res.destroy(streamErr);
-        }
-      });
-      res.on("close", () => {
-        if (!res.writableEnded && typeof dataStream.destroy === "function") {
-          dataStream.destroy();
-        }
-      });
-      return dataStream.pipe(res);
+      return pipeMinioStream(dataStream, res);
     } catch (err) {
       if (isNotFoundError(err)) {
         return res.status(404).send("File not found");
       }
       console.error("MinIO retrieval error:", err);
+      if (!res.headersSent) {
+        clearStreamHeaders(res);
+      }
       return res.status(500).send("Error retrieving file");
     }
   };

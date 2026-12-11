@@ -449,3 +449,92 @@ test("initMinio idempotently ensures public allow and private deny policies even
   assert.equal(policies.get("vietsign-practice-private"), "");
   assert.deepEqual(JSON.parse(policies.get("vietsign")), afterFirst);
 });
+
+test("re-runs guards on NFC-to-NFD fallback keys, clears headers on pre-flush 206 stream errors, and wires default production guards", async (t) => {
+  const nfdProtectedKey = "legacy/bài_nộp_ác.mp4".normalize("NFD");
+  assert.notEqual(nfdProtectedKey, nfdProtectedKey.normalize("NFC"));
+
+  let partialReadCalled = false;
+  const stub = createStubMinio({
+    [nfdProtectedKey]: { body: Buffer.from("PROTECTED-NFD-VIDEO"), contentType: "video/mp4" },
+    "vocabularies/stream-error.mp4": { body: Buffer.from("0123456789abcdef"), contentType: "video/mp4" },
+    "curriculum-practice/secret.webm": { body: Buffer.from("SECRET-CURRICULUM"), contentType: "video/webm" },
+    "exam-practice/secret.webm": { body: Buffer.from("SECRET-EXAM"), contentType: "video/webm" },
+  });
+
+  const minioClient = {
+    statObject: stub.statObject,
+    getObject: stub.getObject,
+    async getPartialObject(bucket, key, offset, length) {
+      if (key === "vocabularies/stream-error.mp4") {
+        const broken = new Readable({
+          read() {
+            this.destroy(new Error("Simulated mid-setup stream failure"));
+          },
+        });
+        return broken;
+      }
+      partialReadCalled = true;
+      return stub.getPartialObject(bucket, key, offset, length);
+    },
+  };
+
+  // 1. Guard matching only the exact NFD stored key must still block when requested via NFC URL
+  const guardedBase = await startProxyServer(t, {
+    minioClient,
+    bucketName: "vietsign",
+    uploadsDir: "__nonexistent_uploads_dir__",
+    guards: [
+      async (_req, _res, key) => {
+        if (key === nfdProtectedKey) {
+          const err = new Error("Protected legacy NFD video");
+          err.status = 403;
+          throw err;
+        }
+      },
+    ],
+  });
+
+  const blockedFallback = await fetch(
+    `${guardedBase}/uploads/legacy/b%C3%A0i_n%E1%BB%99p_%C3%A1c.mp4`,
+    { headers: { Range: "bytes=0-3" } },
+  );
+  assert.equal(blockedFallback.status, 403);
+  assert.equal(partialReadCalled, false, "blocked NFD fallback must not read object bytes");
+
+  // 2. Pre-flush stream error on a 206 request returns 500 without leaking Content-Range or video/mp4 Content-Type
+  const brokenRange = await fetch(`${guardedBase}/uploads/vocabularies/stream-error.mp4`, {
+    headers: { Range: "bytes=0-3" },
+  });
+  assert.equal(brokenRange.status, 500);
+  assert.equal(brokenRange.headers.get("content-range"), null);
+  assert.notEqual(brokenRange.headers.get("content-type"), "video/mp4");
+
+  // 3. Default production guards (without overriding options.guards) block curriculum-practice/* and exam-practice/*
+  let defaultGuardStorageTouched = false;
+  const untouchedMinio = {
+    async statObject() {
+      defaultGuardStorageTouched = true;
+      throw new Error("Default guards should block before MinIO");
+    },
+    async getObject() {
+      defaultGuardStorageTouched = true;
+      throw new Error("Default guards should block before MinIO");
+    },
+    async getPartialObject() {
+      defaultGuardStorageTouched = true;
+      throw new Error("Default guards should block before MinIO");
+    },
+  };
+  const defaultBase = await startProxyServer(t, {
+    minioClient: untouchedMinio,
+    bucketName: "vietsign",
+    uploadsDir: "__nonexistent_uploads_dir__",
+  });
+
+  assert.equal((await fetch(`${defaultBase}/uploads/curriculum-practice/secret.webm`)).status, 401);
+  assert.equal((await fetch(`${defaultBase}/uploads/exam-practice/secret.webm`)).status, 403);
+  assert.equal((await fetch(`${defaultBase}/upload/vietsign/exam-practice/secret.webm`)).status, 403);
+  assert.equal((await fetch(`${defaultBase}/vietsign/exam-practice/secret.webm`)).status, 403);
+  assert.equal(defaultGuardStorageTouched, false);
+});
