@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -27,41 +28,34 @@ function findBashBinary() {
   return null;
 }
 
-function readWizard() {
+function loadWizardContext() {
   assert.ok(fs.existsSync(WIZARD_PATH), `Expected wizard script at ${WIZARD_PATH}`);
   const raw = fs.readFileSync(WIZARD_PATH);
-  return { raw, text: raw.toString('utf8') };
-}
-
-function splitWizardSections(text) {
+  const text = raw.toString('utf8');
   const markerIdx = text.indexOf(STAGES_MARKER);
   assert.notEqual(markerIdx, -1, `Wizard must preserve the "${STAGES_MARKER}" marker`);
-  return {
-    library: text.slice(0, markerIdx),
-    stages: text.slice(markerIdx),
-  };
-}
+  const library = text.slice(0, markerIdx);
+  const stages = text.slice(markerIdx);
 
-function extractStageBlocks(stagesText) {
-  const matches = [...stagesText.matchAll(/^\s*stage\s+"([^"]+)"/gm)];
-  return matches.map((match, idx) => {
+  const matches = [...stages.matchAll(/^\s*stage\s+"([^"]+)"/gm)];
+  const blocks = matches.map((match, idx) => {
     const start = match.index;
-    const end = idx + 1 < matches.length ? matches[idx + 1].index : stagesText.length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : stages.length;
     return {
       index: idx + 1,
       title: match[1],
-      body: stagesText.slice(start, end),
+      body: stages.slice(start, end),
     };
   });
+
+  return { raw, text, library, stages, blocks };
 }
 
 test('wizard script exists, uses LF line endings, preserves canonical wizard library, and passes bash -n', () => {
-  const { raw, text } = readWizard();
+  const { raw, text, library, stages, blocks } = loadWizardContext();
 
   assert.equal(raw.includes(0x0d), false, 'Bash wizard script must use Unix LF line endings (no CR bytes)');
   assert.ok(text.startsWith('#!/usr/bin/env bash\n'), 'Wizard must start with #!/usr/bin/env bash');
-
-  const { library, stages } = splitWizardSections(text);
   assert.match(library, /^set -euo pipefail$/m, 'Wizard library must enforce set -euo pipefail');
 
   const requiredHelpers = [
@@ -97,12 +91,11 @@ test('wizard script exists, uses LF line endings, preserves canonical wizard lib
   const totalMatch = stages.match(/^TOTAL_STAGES=(\d+)$/m);
   assert.ok(totalMatch, 'Stages section must declare TOTAL_STAGES=<n>');
   const declaredStages = Number(totalMatch[1]);
-  const actualStageCalls = [...stages.matchAll(/^\s*stage\s+"([^"]+)"/gm)].map((m) => m[1]);
-  assert.ok(declaredStages >= 1, 'TOTAL_STAGES must be at least 1');
+  assert.equal(declaredStages, 10, 'Expected 10 focused stages');
   assert.equal(
-    actualStageCalls.length,
+    blocks.length,
     declaredStages,
-    `TOTAL_STAGES (${declaredStages}) must equal actual stage() count (${actualStageCalls.length})`,
+    `TOTAL_STAGES (${declaredStages}) must equal actual stage() count (${blocks.length})`,
   );
 
   const bashBin = findBashBinary();
@@ -112,22 +105,17 @@ test('wizard script exists, uses LF line endings, preserves canonical wizard lib
 });
 
 test('Stage 1 guides a strictly read-only server pre-flight audit covering K8s, local-path, images, data/, and Nginx', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
-  const blocks = extractStageBlocks(stages);
-  assert.ok(blocks.length >= 4, 'Expected at least 4 stages for pre-flight, secret, k8s apply, and bucket policy verification');
-
+  const { blocks } = loadWizardContext();
   const stage1 = blocks[0];
   assert.match(stage1.title, /pre-?flight|audit/i, 'Stage 1 title should identify pre-flight audit');
 
-  // Strictly read-only: no cluster mutation commands in Stage 1
   assert.doesNotMatch(
     stage1.body,
     /\bkubectl\b[^\n]*\b(apply|patch|create|delete|replace|rollout\s+restart|scale)\b/,
     'Stage 1 pre-flight audit must remain strictly read-only',
   );
+  assert.doesNotMatch(stage1.body, /^\s*kubectl\s+(get|patch)\s+pv\b/m, 'Stage 1 PV checks must pass through _kb_cluster to respect KUBE_CONTEXT');
 
-  // Must cover all 5 audit surfaces from Issue #7 AC 1
   assert.match(stage1.body, /pvc/i, 'Stage 1 must inspect Kubernetes PVCs');
   assert.match(stage1.body, /local-path/i, 'Stage 1 must inspect host local-path storage directories');
   assert.match(stage1.body, /ctr|crictl|docker\s+images/i, 'Stage 1 must inspect cached MinIO container images');
@@ -137,14 +125,8 @@ test('Stage 1 guides a strictly read-only server pre-flight audit covering K8s, 
 });
 
 test('Stages 2-4 provision cluster-only Secret/minio-secret, apply manifests with PV Retain, and verify bucket policies', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
-  const blocks = extractStageBlocks(stages);
-  assert.ok(blocks.length >= 4, 'Expected Stages 1-4');
-
-  const stage2 = blocks[1];
-  const stage3 = blocks[2];
-  const stage4 = blocks[3];
+  const { blocks } = loadWizardContext();
+  const [stage2, stage3, stage4] = [blocks[1], blocks[2], blocks[3]];
 
   // Stage 2: hidden secret entry / strong password generation -> cluster-only Secret/minio-secret
   assert.match(stage2.body, /ask_secret\s+MINIO_ROOT_PASSWORD\b/, 'Stage 2 must capture MINIO_ROOT_PASSWORD via ask_secret');
@@ -156,12 +138,13 @@ test('Stages 2-4 provision cluster-only Secret/minio-secret, apply manifests wit
   assert.doesNotMatch(stage2.body, /write_env\s+MINIO_ROOT_USER\b/, 'MINIO_ROOT_USER must remain cluster-only');
   assert.doesNotMatch(stage2.body, /--from-literal=rootPassword=/, 'Avoid exposing rootPassword in kubectl argv via --from-literal');
 
-  // Stage 3: apply updated K8s MinIO & ConfigMaps + patch PV reclaimPolicy: Retain
+  // Stage 3: apply updated K8s MinIO & ConfigMaps + patch PV reclaimPolicy: Retain (honoring KUBE_CONTEXT)
   assert.match(stage3.body, /k8s\/minio\.yaml/, 'Stage 3 must apply k8s/minio.yaml');
   assert.match(stage3.body, /k8s\/backend-configmap\.yaml/, 'Stage 3 must apply k8s/backend-configmap.yaml');
   assert.match(stage3.body, /k8s\/frontend-configmap\.yaml/, 'Stage 3 must apply k8s/frontend-configmap.yaml');
-  assert.match(stage3.body, /persistentVolumeReclaimPolicy.*Retain|Retain/, 'Stage 3 must patch bound PV to reclaimPolicy: Retain');
+  assert.match(stage3.body, /persistentVolumeReclaimPolicy.*Retain/, 'Stage 3 must patch bound PV to reclaimPolicy: Retain');
   assert.match(stage3.body, /minio-data-minio-0/, 'Stage 3 must resolve bound PV from PVC minio-data-minio-0');
+  assert.doesNotMatch(stage3.body, /\bkubectl\s+(get|patch)\s+pv\b/, 'Stage 3 PV commands must use _kb_cluster to respect KUBE_CONTEXT');
   assert.match(stage3.body, /\bconfirm\b/, 'Stage 3 must confirm before applying manifests and patching PV');
 
   // Stage 4: restart backend + confirm startup and bucket policies (200 public, 403 private)
@@ -174,92 +157,91 @@ test('Stages 2-4 provision cluster-only Secret/minio-secret, apply manifests wit
   assert.match(stage4.body, /\bconfirm\b/, 'Stage 4 must confirm before restarting deployments');
 });
 
-test('Stages 5-6 guide media ingestion from data/ + Google Drive and dry-run -> verified MySQL backup -> confirm -> apply', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
-  const blocks = extractStageBlocks(stages);
-  assert.ok(blocks.length >= 6, 'Expected Stages 5-6 for media recovery and DB URL migration');
+test('Stages 5-7 guide media ingestion from data/ + Google Drive and dry-run -> verified MySQL backup -> confirm -> apply', () => {
+  const { stages, blocks } = loadWizardContext();
+  const [stage5, stage6, stage7] = [blocks[4], blocks[5], blocks[6]];
 
-  const stage5 = blocks[4];
-  const stage6 = blocks[5];
+  assert.match(stages, /scripts\/media-migration\/cli\.cjs/, 'Wizard must wire scripts/media-migration/cli.cjs');
+  assert.match(stages, /sha256sum/, 'Wizard must compute backup checksum with sha256sum');
 
-  // Stage 5: inspect & upload from server data/ and Google Drive into vietsign via #6 CLI
+  // Stage 5: inspect & upload from server data/ and Google Drive into vietsign
   assert.match(stage5.body, /Google Drive/i, 'Stage 5 must guide Google Drive media recovery');
   assert.match(stage5.body, /data\/|PLAIN_SERVER_MEDIA_DIR|SERVER_DATA_DIR/i, 'Stage 5 must cover server data/ media recovery');
-  assert.match(stage5.body, /scripts\/media-migration\/cli\.cjs/, 'Stage 5 must invoke scripts/media-migration/cli.cjs');
   assert.match(stage5.body, /ingest\s+--dry-run/, 'Stage 5 must preview ingestion in --dry-run mode first');
   assert.match(stage5.body, /ingest\s+--apply/, 'Stage 5 must upload via ingest --apply');
   assert.match(stage5.body, /\bconfirm\b/, 'Stage 5 must confirm before uploading objects to MinIO');
   assert.doesNotMatch(stage5.body, /--minio-secret-key/, 'Avoid passing MinIO secret key as a CLI argument');
 
-  // open_url for Google Drive must precede asking for local Google Drive directory
   const openDriveIdx = stage5.body.indexOf('open_url');
   const askDriveDirIdx = stage5.body.indexOf('ask GDRIVE_MEDIA_DIR');
-  assert.ok(openDriveIdx !== -1 && askDriveDirIdx !== -1 && openDriveIdx < askDriveDirIdx,
-    'Stage 5 must open the Google Drive URL before asking for GDRIVE_MEDIA_DIR');
+  assert.ok(
+    openDriveIdx !== -1 && askDriveDirIdx !== -1 && openDriveIdx < askDriveDirIdx,
+    'Stage 5 must open the Google Drive URL before asking for GDRIVE_MEDIA_DIR',
+  );
 
-  // Stage 6: migrate --dry-run -> mysqldump backup verification -> confirm -> migrate --apply
-  assert.match(stage6.body, /scripts\/media-migration\/cli\.cjs/, 'Stage 6 must invoke scripts/media-migration/cli.cjs');
+  // Stage 6: migrate --dry-run -> mysqldump backup verification (strictly read-only DB stage)
   assert.match(stage6.body, /migrate\s+--dry-run/, 'Stage 6 must run DB URL migration in dry-run mode');
-  assert.match(stage6.body, /mysqldump/, 'Stage 6 must guide/take a MySQL dump backup');
-  assert.match(stages, /sha256sum/, 'Wizard must compute backup checksum with sha256sum');
-  assert.match(stage6.body, /backup_sha256|--backup-sha256/, 'Stage 6 must verify backup SHA-256 before apply');
-  assert.match(stage6.body, /--backup-file/, 'Stage 6 must pass --backup-file to apply mode');
-  assert.match(stage6.body, /--backup-sha256/, 'Stage 6 must pass --backup-sha256 to apply mode');
-  assert.match(stage6.body, /migrate\s+--apply/, 'Stage 6 must run migrate --apply');
-  assert.doesNotMatch(stage6.body, /--db-url\s+["']?mysql:\/\//, 'Avoid passing MySQL password in --db-url CLI argument');
+  assert.match(stage6.body, /mysqldump/, 'Stage 6 must take a verified MySQL dump backup');
+  assert.match(stage6.body, /backup_sha256/, 'Stage 6 must compute and verify backup SHA-256');
+  assert.doesNotMatch(stage6.body, /migrate\s+--apply/, 'Stage 6 dry-run/backup stage must not mutate MySQL');
 
   const dryRunIdx = stage6.body.indexOf('migrate --dry-run');
   const dumpIdx = stage6.body.indexOf('mysqldump');
-  const applyIdx = stage6.body.indexOf('migrate --apply');
-  const confirmBeforeApplyIdx = stage6.body.lastIndexOf('confirm', applyIdx);
-  assert.ok(dryRunIdx !== -1 && dumpIdx !== -1 && applyIdx !== -1, 'Stage 6 must include dry-run, mysqldump, and apply');
-  assert.ok(dryRunIdx < dumpIdx, 'Stage 6 must run dry-run before taking backup and applying');
-  assert.ok(dumpIdx < confirmBeforeApplyIdx && confirmBeforeApplyIdx < applyIdx,
-    'Stage 6 must require explicit confirm between MySQL backup verification and migrate --apply');
+  assert.ok(dryRunIdx !== -1 && dumpIdx !== -1 && dryRunIdx < dumpIdx, 'Stage 6 must run dry-run before mysqldump');
+
+  // Stage 7: guarded apply requiring verified backup + explicit confirm
+  assert.match(stage7.body, /--backup-file/, 'Stage 7 must pass --backup-file to apply mode');
+  assert.match(stage7.body, /--backup-sha256/, 'Stage 7 must pass --backup-sha256 to apply mode');
+  assert.match(stage7.body, /migrate\s+--apply/, 'Stage 7 must run migrate --apply');
+  assert.doesNotMatch(stage7.body, /--db-url\s+["']?mysql:\/\//, 'Avoid passing MySQL password in --db-url CLI argument');
+  const applyIdx = stage7.body.indexOf('_run_media_cli migrate --apply');
+  const confirmBeforeApplyIdx = stage7.body.lastIndexOf('confirm', applyIdx);
+  assert.ok(applyIdx !== -1 && confirmBeforeApplyIdx !== -1 && confirmBeforeApplyIdx < applyIdx, 'Stage 7 must confirm immediately before executing migrate --apply');
 });
 
-test('Stage 7 verifies MinIO readiness, /vocabularies/1930 HTTP 200/206 Range streaming, browser playback, and 403 privacy', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
-  const blocks = extractStageBlocks(stages);
-  assert.ok(blocks.length >= 8, 'Expected all 8 stages including live verification and off-cluster backup');
-
-  const stage7 = blocks[6];
-  assert.match(stage7.body, /\/minio\/health\/ready/, 'Stage 7 must verify MinIO readiness');
-  assert.match(stage7.body, /https:\/\/vietsign\.emr\.edu\.vn/, 'Stage 7 must target https://vietsign.emr.edu.vn');
-  assert.match(stage7.body, /1930/, 'Stage 7 must default/verify vocabulary 1930');
-  assert.match(stage7.body, /teaching-management\/vocabularies\//, 'Stage 7 must resolve video URL from the vocabulary API');
-  assert.match(stage7.body, /Range:\s*bytes=0-1023/, 'Stage 7 must verify HTTP 206 with Range: bytes=0-1023');
-  assert.match(stage7.body, /200/, 'Stage 7 must check HTTP 200');
-  assert.match(stage7.body, /206/, 'Stage 7 must check HTTP 206 Partial Content');
-  assert.match(stage7.body, /Không tải được video minh họa/, 'Stage 7 must confirm playback without the Vietnamese error banner');
-  assert.match(stage7.body, /open_url/, 'Stage 7 must open /vocabularies/1930 in the browser for playback confirmation');
-  assert.match(stage7.body, /curriculum-practice\//, 'Stage 7 must verify private curriculum-practice path returns 403');
-  assert.match(stage7.body, /vietsign-practice-private\//, 'Stage 7 must verify private bucket returns 403');
-  assert.match(stage7.body, /403/, 'Stage 7 must check HTTP 403 on private paths');
-  assert.match(stage7.body, /\bconfirm\b/, 'Stage 7 must require browser playback confirmation');
-});
-
-test('Stage 8 configures and verifies a scheduled off-cluster backup cron job (mc mirror or rclone) covering both buckets', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
-  const blocks = extractStageBlocks(stages);
-  assert.ok(blocks.length >= 8, 'Expected Stage 8 for off-cluster backups');
-
+test('Stage 8 verifies MinIO readiness, /vocabularies/1930 HTTP 200/206 Range streaming, browser playback, and 403 privacy', () => {
+  const { stages, blocks } = loadWizardContext();
   const stage8 = blocks[7];
-  assert.match(stage8.body, /mc\s+mirror/, 'Stage 8 must support mc mirror off-cluster sync');
-  assert.match(stage8.body, /rclone/, 'Stage 8 must support rclone off-cluster sync');
-  assert.match(stage8.body, /\bvietsign\b/, 'Stage 8 must back up the vietsign bucket');
-  assert.match(stage8.body, /vietsign-practice-private/, 'Stage 8 must back up the vietsign-practice-private bucket');
-  assert.match(stage8.body, /crontab/, 'Stage 8 must install a scheduled cron entry');
-  assert.match(stage8.body, /\bconfirm\b/, 'Stage 8 must confirm before installing backup script/cron and running verification');
-  assert.doesNotMatch(stage8.body, /write_env\s+BACKUP_REMOTE_SECRET_KEY\b/, 'Backup remote secret must never be written via write_env');
+
+  assert.match(stage8.body, /\/minio\/health\/ready/, 'Stage 8 must verify MinIO readiness');
+  assert.match(stage8.body, /https:\/\/vietsign\.emr\.edu\.vn/, 'Stage 8 must target https://vietsign.emr.edu.vn');
+  assert.match(stage8.body, /1930/, 'Stage 8 must default/verify vocabulary 1930');
+  assert.match(stage8.body, /teaching-management\/vocabularies\//, 'Stage 8 must resolve video URL from the vocabulary API');
+  assert.match(stage8.body, /Range:\s*bytes=0-1023/, 'Stage 8 must verify HTTP 206 with Range: bytes=0-1023');
+  assert.match(stage8.body, /head_status"\s*==\s*"200"/, 'Stage 8 must explicitly assert HTTP 200 on resolved video URL');
+  assert.match(stage8.body, /range_status"\s*==\s*"206"/, 'Stage 8 must explicitly assert HTTP 206 on Range request');
+  assert.match(stages, /tr -d '\\r'/, 'HTTP status parsing must strip CRLF so Ubuntu mawk handles HTTP/2 headers cleanly');
+  assert.doesNotMatch(stage8.body, /\bencodeURI\(/, 'Stage 8 must not double-encode already percent-encoded /uploads/* paths via encodeURI()');
+  assert.match(stage8.body, /Không tải được video minh họa/, 'Stage 8 must confirm playback without the Vietnamese error banner');
+  assert.match(stage8.body, /open_url/, 'Stage 8 must open /vocabularies/1930 in the browser for playback confirmation');
+  assert.match(stage8.body, /curriculum-practice\//, 'Stage 8 must verify private curriculum-practice path returns 403');
+  assert.match(stage8.body, /vietsign-practice-private\//, 'Stage 8 must verify private bucket returns 403');
+  assert.match(stage8.body, /403/, 'Stage 8 must verify HTTP 403 on private MinIO paths');
+  assert.match(stage8.body, /"401"\s*\|\|\s*"\$live_curr_proxy"\s*==\s*"403"/, 'Backend proxy anonymous guard returns 401 (authRequired) or 403');
+  assert.match(stage8.body, /\bconfirm\b/, 'Stage 8 must require browser playback confirmation');
 });
 
-test('static security and variable trace: secrets stay masked/uncommitted and every captured value lands in its target', () => {
-  const { text } = readWizard();
-  const { stages } = splitWizardSections(text);
+test('Stages 9-10 configure and verify a scheduled off-cluster backup cron job (mc mirror or rclone) covering both buckets', () => {
+  const { blocks } = loadWizardContext();
+  const [stage9, stage10] = [blocks[8], blocks[9]];
+
+  assert.match(stage9.body, /BACKUP_TOOL/, 'Stage 9 must select mc or rclone');
+  assert.match(stage9.body, /BACKUP_REMOTE_TARGET/, 'Stage 9 must capture off-cluster backup destination');
+  assert.match(stage9.body, /ask_secret\s+BACKUP_REMOTE_SECRET_KEY\b/, 'Stage 9 must hide off-cluster secret input');
+  assert.doesNotMatch(stage9.body, /write_env\s+BACKUP_REMOTE_SECRET_KEY\b/, 'Backup remote secret must never be written via write_env');
+
+  assert.match(stage10.body, /mc\s+mirror/, 'Stage 10 must support mc mirror off-cluster sync');
+  assert.match(stage10.body, /rclone\s+sync/, 'Stage 10 must support rclone off-cluster sync');
+  assert.match(stage10.body, /\bvietsign\b/, 'Stage 10 must back up the vietsign bucket');
+  assert.match(stage10.body, /vietsign-practice-private/, 'Stage 10 must back up the vietsign-practice-private bucket');
+  assert.match(stage10.body, /export PATH=/, 'Generated cron backup script must set an explicit PATH for mc/rclone');
+  assert.match(stage10.body, /printf '%q'/, 'Generated backup script and crontab entry must shell-escape paths/targets');
+  assert.match(stage10.body, /crontab/, 'Stage 10 must install a scheduled cron entry');
+  assert.match(stage10.body, /\bconfirm\b/, 'Stage 10 must confirm before installing backup script/cron and running verification');
+});
+
+test('bash safety, secret hygiene, static variable trace, and helper runtime invariants', () => {
+  const { stages } = loadWizardContext();
 
   // CI workflows do not consume MinIO credentials; wizard must not call set_secret in stages
   assert.doesNotMatch(stages, /^\s*set_secret\b/m, 'Stages must not push MinIO credentials to GitHub Actions secrets');
@@ -268,6 +250,14 @@ test('static security and variable trace: secrets stay masked/uncommitted and ev
   for (const forbidden of ['vulinh3122001', 'Hust20232', 'minioadmin']) {
     assert.equal(stages.includes(forbidden), false, `Wizard must not embed literal credential "${forbidden}"`);
   }
+
+  // EXIT trap tracking arrays must NOT be declared local inside run_wizard()
+  assert.doesNotMatch(stages, /^\s*local\s+_WIZARD_(?:TMP_DIRS|BG_PIDS)=/m, 'Trap cleanup arrays must not be local to run_wizard()');
+
+  // Avoid ShellCheck SC2155 / SC2012 / SIGPIPE patterns in authored stages
+  assert.doesNotMatch(stages, /^\s*local\s+[A-Za-z_][A-Za-z0-9_]*="\$\(/m, 'Avoid SC2155: declare local separately from command substitution');
+  assert.doesNotMatch(stages, /\bls\s+-lh\b[^\n]*\|\s*awk\b/, 'Avoid SC2012: do not parse ls output with awk');
+  assert.doesNotMatch(stages, /\/dev\/urandom[^\n]*\|\s*head\b/, 'Avoid pipefail SIGPIPE (141) from infinite /dev/urandom piped into head');
 
   // Static trace of every ask / ask_secret variable
   const publicCaptures = [...stages.matchAll(/^\s*ask\s+([A-Z][A-Z0-9_]*)\b/gm)].map((m) => m[1]);
@@ -288,16 +278,53 @@ test('static security and variable trace: secrets stay masked/uncommitted and ev
     );
   }
 
-  // Every captured variable must actually be consumed in its intended target after capture
   const allCaptured = [...new Set([...publicCaptures, ...secretCaptures])];
   for (const varName of allCaptured) {
     const captureRe = new RegExp(`^\\s*ask(?:_secret)?\\s+${varName}\\b`, 'm');
     const captureMatch = captureRe.exec(stages);
     assert.ok(captureMatch, `Expected capture line for ${varName}`);
     const afterCapture = stages.slice(captureMatch.index + captureMatch[0].length);
-    const usageRe = new RegExp(`\\$\\{?${varName}\\b`);
-    assert.match(afterCapture, usageRe, `Captured variable ${varName} must be consumed after capture (no orphaned asks)`);
+    assert.match(afterCapture, new RegExp(`\\$\\{?${varName}\\b`), `Captured variable ${varName} must be consumed after capture`);
   }
+
+  // Verify the URL resolver logic preserves already percent-encoded Vietnamese paths without double-encoding
+  const resolverMatch = stages.match(/safePath = process\.env\.RAW_VIDEO_PATH\.replace\([\s\S]*?\);/);
+  assert.ok(resolverMatch, 'Expected Stage 8 URL encoder snippet');
+  const jsSnippet = resolverMatch[0].replaceAll("'\\''", "'");
+  const alreadyEncoded = '/uploads/vocabularies/0439_%C3%A1c%20c%E1%BA%A3m.mp4';
+  const rawVietnamese = '/uploads/vocabularies/0439_ác cảm.mp4';
+  const strayPercent = '/uploads/vocabularies/100% ok.mp4';
+  const encodeFn = new Function('raw', `const process = { env: { RAW_VIDEO_PATH: raw } }; const ${jsSnippet} return safePath;`);
+  assert.equal(encodeFn(alreadyEncoded), alreadyEncoded, 'Already percent-encoded path must not be double-encoded');
+  assert.equal(encodeFn(rawVietnamese), alreadyEncoded, 'Unencoded Vietnamese path must be percent-encoded cleanly');
+  assert.equal(encodeFn(strayPercent), '/uploads/vocabularies/100%25%20ok.mp4', 'Stray literal % and space must be percent-encoded');
+
+  // Verify bash runtime helpers under set -euo pipefail: EXIT trap, finite secret generator, and CRLF HTTP/2 status extraction
+  const bashBin = findBashBinary();
+  assert.ok(bashBin, 'A bash binary is required for helper runtime checks');
+  const probeTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vietsign-wiz-trap-'));
+  const runtimeCheck = spawnSync(
+    bashBin,
+    [
+      '-c',
+      `set -euo pipefail
+       f() {
+         _WIZARD_TMP_DIRS=("$1")
+         _cleanup() { for d in "\${_WIZARD_TMP_DIRS[@]:-}"; do [[ -n "$d" && -d "$d" ]] && rm -rf "$d" || true; done; }
+         trap _cleanup EXIT
+       }
+       f "$1"
+       secret="$(dd if=/dev/urandom bs=24 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n')"
+       [[ "\${#secret}" -eq 48 ]]
+       status="$(printf 'HTTP/2 206\\r\\ncontent-range: bytes 0-1023/9999\\r\\n\\r\\n' | tr -d '\\r' | awk '/^HTTP\\//{code=$2} END{print code}')"
+       [[ "$status" == "206" ]]`,
+      '--',
+      probeTmp,
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(runtimeCheck.status, 0, `Runtime helper check failed: ${runtimeCheck.stderr}`);
+  assert.equal(fs.existsSync(probeTmp), false, 'EXIT trap must remove tracked temp directories after function return');
 
   // Optional shellcheck gate if installed on the runner
   const sc = spawnSync('shellcheck', ['--version'], { encoding: 'utf8' });

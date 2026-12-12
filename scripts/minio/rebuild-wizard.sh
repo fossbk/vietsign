@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=8
+TOTAL_STAGES=10
 
 # Keep resumable non-secret wizard state outside git unless the caller set ENV_FILE explicitly.
 if [[ "$ENV_FILE" == ".env" && -n "${HOME:-}" ]]; then
@@ -209,8 +209,38 @@ fi
 
 local REPO_ROOT
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-local _WIZARD_TMP_DIRS=()
-local _WIZARD_BG_PIDS=()
+
+# Non-local tracking arrays so EXIT traps still see them after run_wizard() returns/aborts.
+_WIZARD_TMP_DIRS=()
+_WIZARD_BG_PIDS=()
+
+# Initialize variables populated via ask / ask_secret (shellcheck SC2154 & set -u safe).
+KUBE_CONTEXT=""
+KUBE_NAMESPACE=""
+SERVER_DATA_DIR=""
+MINIO_ROOT_USER=""
+MINIO_ROOT_PASSWORD=""
+MINIO_IMAGE_OVERRIDE=""
+MINIO_LOCAL_ENDPOINT=""
+GDRIVE_URL=""
+GDRIVE_MEDIA_DIR=""
+PLAIN_SERVER_MEDIA_DIR=""
+MEDIA_REPORT_DIR=""
+MYSQL_POD=""
+MYSQL_DB_NAME=""
+MYSQL_LOCAL_PORT=""
+MYSQL_BACKUP_PATH=""
+MYSQL_ROOT_PASSWORD=""
+PUBLIC_DOMAIN=""
+VOCAB_TEST_ID=""
+BACKUP_TOOL=""
+BACKUP_REMOTE_TARGET=""
+BACKUP_CRON_SCHEDULE=""
+BACKUP_SCRIPT_PATH=""
+BACKUP_LOG_PATH=""
+BACKUP_REMOTE_URL=""
+BACKUP_REMOTE_ACCESS_KEY=""
+BACKUP_REMOTE_SECRET_KEY=""
 
 _cleanup() {
   local pid dir
@@ -223,6 +253,12 @@ _cleanup() {
 }
 trap _cleanup EXIT
 
+_kb_cluster() {
+  local args=()
+  [[ -n "${KUBE_CONTEXT:-}" ]] && args+=(--context "$KUBE_CONTEXT")
+  kubectl "${args[@]}" "$@"
+}
+
 _kb() {
   local args=()
   [[ -n "${KUBE_CONTEXT:-}" ]] && args+=(--context "$KUBE_CONTEXT")
@@ -231,10 +267,13 @@ _kb() {
 }
 
 _generate_strong_secret() {
+  # Finite reads only (avoid SIGPIPE exit 141 under set -euo pipefail).
   if command -v openssl >/dev/null 2>&1; then
-    openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 32
+    openssl rand -hex 24
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))'
   else
-    LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32
+    dd if=/dev/urandom bs=24 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n'
   fi
 }
 
@@ -246,18 +285,14 @@ _load_cluster_minio_creds() {
     return 1
   fi
   local raw_user raw_pass
-  raw_user=$(_kb get secret minio-secret -o jsonpath='{.data.rootUser}' 2>/dev/null || true)
-  raw_pass=$(_kb get secret minio-secret -o jsonpath='{.data.rootPassword}' 2>/dev/null || true)
+  raw_user="$(_kb get secret minio-secret -o jsonpath='{.data.rootUser}' 2>/dev/null || true)"
+  raw_pass="$(_kb get secret minio-secret -o jsonpath='{.data.rootPassword}' 2>/dev/null || true)"
   if [[ -n "$raw_user" && -n "$raw_pass" ]]; then
-    MINIO_ROOT_USER=$(printf '%s' "$raw_user" | base64 -d)
-    MINIO_ROOT_PASSWORD=$(printf '%s' "$raw_pass" | base64 -d)
+    MINIO_ROOT_USER="$(printf '%s' "$raw_user" | base64 -d)"
+    MINIO_ROOT_PASSWORD="$(printf '%s' "$raw_pass" | base64 -d)"
     return 0
   fi
   return 1
-}
-
-_http_status() {
-  curl -sS -o /dev/null -w '%{http_code}' "$@" 2>/dev/null || printf '000'
 }
 
 _load_cluster_mysql_password() {
@@ -266,14 +301,22 @@ _load_cluster_mysql_password() {
   fi
   if command -v kubectl >/dev/null 2>&1; then
     local raw_pass
-    raw_pass=$(_kb get secret mysql-pass -o jsonpath='{.data.password}' 2>/dev/null || true)
+    raw_pass="$(_kb get secret mysql-pass -o jsonpath='{.data.password}' 2>/dev/null || true)"
     if [[ -n "$raw_pass" ]]; then
-      MYSQL_ROOT_PASSWORD=$(printf '%s' "$raw_pass" | base64 -d)
+      MYSQL_ROOT_PASSWORD="$(printf '%s' "$raw_pass" | base64 -d)"
       return 0
     fi
   fi
   ask_secret MYSQL_ROOT_PASSWORD "MySQL root password (hidden; kept in memory only):"
   [[ -n "${MYSQL_ROOT_PASSWORD:-}" ]]
+}
+
+_http_status() {
+  curl -sS -o /dev/null -w '%{http_code}' "$@" 2>/dev/null || printf '000'
+}
+
+_extract_http_status() {
+  tr -d '\r' | awk '/^HTTP\//{code=$2} END{print code}'
 }
 
 _sha256_file() {
@@ -302,75 +345,150 @@ _validate_minio_image_override() {
   return 0
 }
 
+_run_media_cli() {
+  (
+    export MINIO_ENDPOINT="${MINIO_LOCAL_ENDPOINT%:*}"
+    export MINIO_PORT="${MINIO_LOCAL_ENDPOINT##*:}"
+    export MINIO_USE_SSL="false"
+    export MINIO_BUCKET_NAME="vietsign"
+    export MINIO_ACCESS_KEY="${MINIO_ROOT_USER}"
+    export MINIO_SECRET_KEY="${MINIO_ROOT_PASSWORD}"
+    if [[ "${1:-}" == "migrate" ]]; then
+      export DB_HOST="127.0.0.1"
+      export DB_PORT="${MYSQL_LOCAL_PORT}"
+      export DB_USER="root"
+      export DB_PASSWORD="${MYSQL_ROOT_PASSWORD}"
+      export DB_NAME="${MYSQL_DB_NAME}"
+    fi
+    exec node "${REPO_ROOT}/scripts/media-migration/cli.cjs" "$@"
+  )
+}
+
+_minio_public_probe() {
+  local minio_host="${MINIO_LOCAL_ENDPOINT%:*}"
+  local minio_port="${MINIO_LOCAL_ENDPOINT##*:}"
+  local probe_key="others/__wizard_policy_probe_$$.txt"
+  local probe_url="http://${MINIO_LOCAL_ENDPOINT}/vietsign/${probe_key}"
+  MINIO_PROBE_HOST="$minio_host" \
+  MINIO_PROBE_PORT="$minio_port" \
+  MINIO_PROBE_KEY="$probe_key" \
+  MINIO_PROBE_URL="$probe_url" \
+  MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
+  MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
+  node -e '
+    const Minio = require(process.argv[1]);
+    const client = new Minio.Client({
+      endPoint: process.env.MINIO_PROBE_HOST,
+      port: Number(process.env.MINIO_PROBE_PORT),
+      useSSL: false,
+      accessKey: process.env.MINIO_ACCESS_KEY,
+      secretKey: process.env.MINIO_SECRET_KEY,
+    });
+    (async () => {
+      await client.putObject("vietsign", process.env.MINIO_PROBE_KEY, Buffer.from("ok\n"), 3, { "Content-Type": "text/plain" });
+      try {
+        const res = await fetch(process.env.MINIO_PROBE_URL);
+        process.stdout.write(String(res.status));
+      } finally {
+        await client.removeObject("vietsign", process.env.MINIO_PROBE_KEY).catch(() => {});
+      }
+    })().catch((e) => { console.error(e.message); process.exit(1); });
+  ' "${REPO_ROOT}/backend/node_modules/minio"
+}
+
+_import_mc_alias() {
+  local alias_name="$1" alias_url="$2" access_key="$3" secret_key="$4"
+  local mc_tmp
+  mc_tmp="$(mktemp -d)"
+  chmod 700 "$mc_tmp"
+  _WIZARD_TMP_DIRS+=("$mc_tmp")
+  MC_ALIAS_URL="$alias_url" \
+  MC_ACCESS_KEY="$access_key" \
+  MC_SECRET_KEY="$secret_key" \
+  node -e '
+    const fs = require("node:fs");
+    const payload = {
+      url: process.env.MC_ALIAS_URL,
+      accessKey: process.env.MC_ACCESS_KEY,
+      secretKey: process.env.MC_SECRET_KEY,
+      api: "s3v4",
+      path: "auto",
+    };
+    fs.writeFileSync(process.argv[1], JSON.stringify(payload) + "\n", { mode: 0o600 });
+  ' "${mc_tmp}/${alias_name}.json"
+  mc alias import "$alias_name" "${mc_tmp}/${alias_name}.json"
+  rm -rf "$mc_tmp"
+  [[ -f "${HOME}/.mc/config.json" ]] && chmod 600 "${HOME}/.mc/config.json" || true
+}
+
+_stop_port_forward() {
+  local pid="$1"
+  [[ -n "$pid" ]] && kill "$pid" >/dev/null 2>&1 || true
+}
+
 banner "VietSign MinIO Rebuild, Media Recovery & Off-Cluster Backup Wizard"
 
 # ── Stage 1: Read-only server pre-flight audit ────────────────────────────
 stage "Server pre-flight audit (read-only)"
-say "Inspect cluster resources, host local-path storage, cached MinIO images, server data/ backups, and live Nginx routing."
-note "This stage is strictly read-only and makes zero changes."
+say "Inspect K8s namespace/PVCs, host local-path storage, cached MinIO images, server data/ backups, and live Nginx routing."
+note "Strictly read-only — makes zero changes."
 
-step "Select target Kubernetes context and namespace (Enter keeps current/default)."
-ask KUBE_CONTEXT "Kubernetes context (leave blank for current kubectl context):"
+ask KUBE_CONTEXT "Kubernetes context (Enter for current kubectl context):"
 ask KUBE_NAMESPACE "Kubernetes namespace (Enter for default):"
 [[ -z "$KUBE_NAMESPACE" ]] && KUBE_NAMESPACE="default"
 write_env KUBE_CONTEXT "$KUBE_CONTEXT"
 write_env KUBE_NAMESPACE "$KUBE_NAMESPACE"
 
-step "Provide existing server data/ backup directory to inspect (if any)."
 ask SERVER_DATA_DIR "Server data/ backup directory (Enter for /opt/vietsign-minio-recovery-20261114_192720/data):"
 [[ -z "$SERVER_DATA_DIR" ]] && SERVER_DATA_DIR="/opt/vietsign-minio-recovery-20261114_192720/data"
 write_env SERVER_DATA_DIR "$SERVER_DATA_DIR"
 
 if command -v kubectl >/dev/null 2>&1; then
-  say "1) Kubernetes context, workloads, PVCs, PVs, and Secrets:"
-  note "Current context: $(kubectl config current-context 2>/dev/null || echo unknown)"
-  _kb get deploy,sts,pods,svc,pvc,secret 2>&1 || warn "Could not query namespace '${KUBE_NAMESPACE}'."
-  kubectl get pv 2>&1 || warn "Could not list cluster PersistentVolumes."
+  say "1) K8s workloads, PVCs, PVs & Secrets (context: ${KUBE_CONTEXT:-$(kubectl config current-context 2>/dev/null || echo current)}):"
+  _kb get sts,deploy,pods,svc,pvc,secret 2>&1 | awk 'NR<=25' || warn "Could not query namespace '${KUBE_NAMESPACE}'."
+  _kb_cluster get pv 2>&1 | awk 'NR<=15' || warn "Could not list cluster PersistentVolumes."
 else
-  warn "kubectl not found in PATH. Run these read-only checks on the server:"
-  note "  kubectl -n ${KUBE_NAMESPACE} get deploy,sts,pods,svc,pvc,secret && kubectl get pv"
+  warn "kubectl not in PATH; run on host: kubectl ${KUBE_CONTEXT:+--context ${KUBE_CONTEXT} }-n ${KUBE_NAMESPACE} get sts,deploy,pods,svc,pvc,secret && kubectl ${KUBE_CONTEXT:+--context ${KUBE_CONTEXT} }get pv"
 fi
 
-say "2) Host local-path storage directories & disk space:"
+say "2) Host local-path storage & disk usage:"
 if [[ -d /opt/local-path-provisioner ]]; then
-  ls -la /opt/local-path-provisioner 2>&1 || true
+  ls -la /opt/local-path-provisioner | awk 'NR<=10'
 else
-  note "  /opt/local-path-provisioner not present locally (inspect StorageClass local-path configmap on host)."
+  note "  /opt/local-path-provisioner not found locally."
 fi
-df -h / /opt /opt/local-path-provisioner 2>/dev/null || df -h / 2>/dev/null || true
+df -h / /opt /opt/local-path-provisioner 2>/dev/null | awk 'NR<=6' || true
 
-say "3) Cached MinIO container images (avoid minio/minio:latest and scripts/release/minio/Dockerfile):"
+say "3) Cached MinIO images (never use minio/minio:latest or CI-only scripts/release/minio/Dockerfile):"
 if command -v ctr >/dev/null 2>&1; then
-  ctr -n k8s.io images ls 2>/dev/null | grep -i minio || note "  No cached MinIO images visible via ctr (try sudo ctr -n k8s.io images ls | grep -i minio)."
+  ctr -n k8s.io images ls 2>/dev/null | grep -i minio | awk 'NR<=10' || note "  Try: sudo ctr -n k8s.io images ls | grep -i minio"
 elif command -v crictl >/dev/null 2>&1; then
-  crictl images 2>/dev/null | grep -i minio || note "  No cached MinIO images visible via crictl."
+  crictl images 2>/dev/null | grep -i minio | awk 'NR<=10' || note "  No cached MinIO images via crictl."
 elif command -v docker >/dev/null 2>&1; then
-  docker images 2>/dev/null | grep -i minio || note "  No cached MinIO images visible via docker images."
+  docker images 2>/dev/null | grep -i minio | awk 'NR<=10' || note "  No cached MinIO images via docker."
 else
   note "  Check on server: sudo ctr -n k8s.io images ls | grep -i minio"
 fi
 
-say "4) Server data/ backup directory check (${SERVER_DATA_DIR}):"
+say "4) Server data/ backup (${SERVER_DATA_DIR}):"
 if [[ -d "$SERVER_DATA_DIR" ]]; then
   du -sh "$SERVER_DATA_DIR" 2>/dev/null || true
-  ls -la "$SERVER_DATA_DIR" | head -n 20 || true
   if [[ -d "${SERVER_DATA_DIR}/.minio.sys" ]] || find "$SERVER_DATA_DIR" -maxdepth 4 -name 'xl.meta' -print -quit 2>/dev/null | grep -q .; then
-    warn "Detected raw MinIO XL storage (.minio.sys / xl.meta) in ${SERVER_DATA_DIR}."
-    note "scripts/media-migration/cli.cjs requires plain media folders; use scripts/minio_recovery/ to inspect/extract raw XL data."
+    warn "Raw MinIO XL storage (.minio.sys / xl.meta) detected — extract plain files or use scripts/minio_recovery/ before cli.cjs."
   else
-    note "No raw MinIO XL metadata found; directory looks like plain media files."
+    note "Plain media directory detected (compatible with scripts/media-migration/cli.cjs)."
   fi
 else
-  warn "Directory '${SERVER_DATA_DIR}' not found on this host (check /opt/vietsign-minio-recovery-* on server)."
+  warn "Directory '${SERVER_DATA_DIR}' not found locally (check /opt/vietsign-minio-recovery-* on server)."
 fi
 
-say "5) Live Nginx / gateway routing check for vietsign.emr.edu.vn:"
+say "5) Live Nginx / gateway routing for vietsign.emr.edu.vn:"
 if [[ -d /etc/nginx/sites-enabled ]]; then
-  grep -rnE "vietsign\.emr\.edu\.vn|vietsign\.ibme\.edu\.vn|user-service|/vietsign/|client_max_body_size|32000|30080" /etc/nginx/sites-enabled/ 2>/dev/null || note "  Inspect /etc/nginx/sites-enabled/* with sudo."
+  grep -rnE "vietsign\.emr\.edu\.vn|vietsign\.ibme\.edu\.vn|user-service|/vietsign/|client_max_body_size|32000|30080" /etc/nginx/sites-enabled/ 2>/dev/null | awk 'NR<=15' || note "  Inspect /etc/nginx/sites-enabled/* with sudo."
 else
-  note "  Verify on host + gateway that https://vietsign.emr.edu.vn routes /user-service/ -> 127.0.0.1:30080, /vietsign/ -> 127.0.0.1:32000/vietsign/, and sets client_max_body_size >= 500M."
+  note "  Verify https://vietsign.emr.edu.vn routes /user-service/ -> 127.0.0.1:30080, /vietsign/ -> 127.0.0.1:32000/vietsign/, client_max_body_size >= 500M."
 fi
-pause "Review the pre-flight audit output above. Press Enter to continue"
+pause "Review the pre-flight audit above. Press Enter to continue"
 
 # ── Stage 2: Provision cluster-only Secret/minio-secret ───────────────────
 stage "Provision cluster-only Secret/minio-secret"
@@ -398,7 +516,7 @@ if [[ "$write_secret" == "yes" ]]; then
     ask_secret MINIO_ROOT_PASSWORD "MinIO rootPassword (min 16 chars; Enter to auto-generate):"
     if [[ -z "$MINIO_ROOT_PASSWORD" ]]; then
       MINIO_ROOT_PASSWORD="$(_generate_strong_secret)"
-      note "Generated a 32-character strong random rootPassword (masked)."
+      note "Generated a strong random rootPassword (masked)."
       break
     fi
     if (( ${#MINIO_ROOT_PASSWORD} < 16 )); then
@@ -424,8 +542,7 @@ if [[ "$write_secret" == "yes" ]]; then
 
     rm -rf "$secret_tmp"
     say "Secret/minio-secret applied to namespace '${KUBE_NAMESPACE}'."
-    note "Store these credentials in your password manager (never paste into chat or git)."
-    note "To inspect locally on the server when saving to a password manager:"
+    note "Save credentials in your password manager (never chat/git). Inspect locally if auto-generated:"
     note "  kubectl -n ${KUBE_NAMESPACE} get secret minio-secret -o jsonpath='{.data.rootPassword}' | base64 -d; echo"
   else
     SKIPPED+=("Apply Secret/minio-secret in namespace ${KUBE_NAMESPACE}")
@@ -438,7 +555,7 @@ pause "Press Enter to continue to Kubernetes manifest apply"
 
 # ── Stage 3: Apply K8s MinIO & ConfigMaps + enforce PV Retain ─────────────
 stage "Apply K8s MinIO & ConfigMaps and enforce PV Retain"
-say "Validate manifests, deploy StatefulSet/minio and vietsign.emr.edu.vn ConfigMaps, and protect the bound PV with reclaimPolicy: Retain."
+say "Validate manifests, deploy StatefulSet/minio and vietsign.emr.edu.vn ConfigMaps, and patch bound PV to reclaimPolicy: Retain."
 
 local minio_manifest="${REPO_ROOT}/k8s/minio.yaml"
 local be_cm_manifest="${REPO_ROOT}/k8s/backend-configmap.yaml"
@@ -485,12 +602,12 @@ say "Checking PersistentVolume reclaimPolicy for PVC minio-data-minio-0..."
 local pv_name pv_policy
 pv_name="$(_kb get pvc minio-data-minio-0 -o jsonpath='{.spec.volumeName}' 2>/dev/null || true)"
 if [[ -n "$pv_name" ]]; then
-  pv_policy="$(kubectl get pv "$pv_name" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}' 2>/dev/null || echo unknown)"
+  pv_policy="$(_kb_cluster get pv "$pv_name" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}' 2>/dev/null || echo unknown)"
   say "Bound PV: ${pv_name} (current reclaimPolicy: ${pv_policy})"
   if [[ "$pv_policy" != "Retain" ]]; then
     if confirm "Patch PersistentVolume '${pv_name}' to persistentVolumeReclaimPolicy=Retain?"; then
-      kubectl patch pv "$pv_name" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
-      pv_policy="$(kubectl get pv "$pv_name" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}')"
+      _kb_cluster patch pv "$pv_name" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+      pv_policy="$(_kb_cluster get pv "$pv_name" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}')"
       say "Verified PV '${pv_name}' reclaimPolicy: ${pv_policy}"
       [[ "$pv_policy" == "Retain" ]] || warn "Expected Retain, got '${pv_policy}'."
     else
@@ -510,8 +627,7 @@ pause "Press Enter to continue to backend startup and bucket policy verification
 stage "Restart backend and verify bucket policies"
 say "Restart VietSign workloads to load Secret/minio-secret + vietsign.emr.edu.vn ConfigMaps, then verify bucket policies."
 
-step "Confirm local MinIO NodePort API address on this host (default 127.0.0.1:32000)."
-ask MINIO_LOCAL_ENDPOINT "Local MinIO API host:port (Enter for 127.0.0.1:32000):"
+ask MINIO_LOCAL_ENDPOINT "Local MinIO NodePort API host:port (Enter for 127.0.0.1:32000):"
 [[ -z "$MINIO_LOCAL_ENDPOINT" ]] && MINIO_LOCAL_ENDPOINT="127.0.0.1:32000"
 write_env MINIO_LOCAL_ENDPOINT "$MINIO_LOCAL_ENDPOINT"
 
@@ -520,64 +636,25 @@ if confirm "Restart deployment/vietsign-backend and deployment/vietsign-frontend
   _kb rollout status deployment/vietsign-backend --timeout=180s
   _kb rollout status deployment/vietsign-frontend --timeout=180s
   say "Recent backend startup logs (verify initMinio() completed without CrashLoopBackOff):"
-  _kb logs deployment/vietsign-backend --tail=30 || true
+  _kb logs deployment/vietsign-backend --tail=20 || true
 else
   SKIPPED+=("Restart deployment/vietsign-backend and deployment/vietsign-frontend")
   warn "Skipped workload restart."
 fi
 
-say "1) Checking MinIO readiness (${MINIO_LOCAL_ENDPOINT}/minio/health/ready):"
 local ready_code
 ready_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/minio/health/ready")"
-say "   HTTP ${ready_code} (expected 200)"
+say "1) MinIO readiness (/minio/health/ready): HTTP ${ready_code} (expected 200)"
 [[ "$ready_code" == "200" ]] || warn "MinIO readiness probe did not return 200."
 
-say "2) Verifying public read (200) on bucket 'vietsign':"
+say "2) Verifying anonymous public read (200) on bucket 'vietsign':"
 if _load_cluster_minio_creds && command -v node >/dev/null 2>&1 && [[ -d "${REPO_ROOT}/backend/node_modules/minio" ]]; then
-  local minio_host minio_port
-  minio_host="${MINIO_LOCAL_ENDPOINT%:*}"
-  minio_port="${MINIO_LOCAL_ENDPOINT##*:}"
-  local probe_key="others/__wizard_policy_probe_$$.txt"
-  MINIO_PROBE_HOST="$minio_host" \
-  MINIO_PROBE_PORT="$minio_port" \
-  MINIO_PROBE_KEY="$probe_key" \
-  MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-  MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-  node -e '
-    const Minio = require(process.argv[1]);
-    const client = new Minio.Client({
-      endPoint: process.env.MINIO_PROBE_HOST,
-      port: Number(process.env.MINIO_PROBE_PORT),
-      useSSL: false,
-      accessKey: process.env.MINIO_ACCESS_KEY,
-      secretKey: process.env.MINIO_SECRET_KEY,
-    });
-    (async () => {
-      await client.putObject("vietsign", process.env.MINIO_PROBE_KEY, Buffer.from("ok\n"), 3, { "Content-Type": "text/plain" });
-    })().catch((e) => { console.error(e.message); process.exit(1); });
-  ' "${REPO_ROOT}/backend/node_modules/minio"
   local pub_code
-  pub_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign/${probe_key}")"
-  say "   Anonymous GET /vietsign/${probe_key} -> HTTP ${pub_code} (expected 200)"
-  MINIO_PROBE_HOST="$minio_host" \
-  MINIO_PROBE_PORT="$minio_port" \
-  MINIO_PROBE_KEY="$probe_key" \
-  MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-  MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-  node -e '
-    const Minio = require(process.argv[1]);
-    const client = new Minio.Client({
-      endPoint: process.env.MINIO_PROBE_HOST,
-      port: Number(process.env.MINIO_PROBE_PORT),
-      useSSL: false,
-      accessKey: process.env.MINIO_ACCESS_KEY,
-      secretKey: process.env.MINIO_SECRET_KEY,
-    });
-    client.removeObject("vietsign", process.env.MINIO_PROBE_KEY).catch(() => {});
-  ' "${REPO_ROOT}/backend/node_modules/minio"
+  pub_code="$(_minio_public_probe)"
+  say "   Anonymous GET /vietsign/others/<probe> -> HTTP ${pub_code} (expected 200)"
   [[ "$pub_code" == "200" ]] || warn "Expected HTTP 200 on public vietsign object, got ${pub_code}."
 else
-  note "   Put a small test file into 'vietsign' and verify: curl -I http://${MINIO_LOCAL_ENDPOINT}/vietsign/<key> -> 200"
+  note "   Put a test file into 'vietsign' and verify: curl -I http://${MINIO_LOCAL_ENDPOINT}/vietsign/<key> -> 200"
 fi
 
 say "3) Verifying anonymous 403 deny on private prefixes/buckets:"
@@ -585,9 +662,9 @@ local curr_code exam_code priv_code
 curr_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign/curriculum-practice/__policy-probe__")"
 exam_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign/exam-practice/__policy-probe__")"
 priv_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign-practice-private/__policy-probe__")"
-say "   GET /vietsign/curriculum-practice/__policy-probe__ -> HTTP ${curr_code} (expected 403)"
-say "   GET /vietsign/exam-practice/__policy-probe__       -> HTTP ${exam_code} (expected 403)"
-say "   GET /vietsign-practice-private/__policy-probe__    -> HTTP ${priv_code} (expected 403)"
+say "   GET /vietsign/curriculum-practice/* -> HTTP ${curr_code} (expected 403)"
+say "   GET /vietsign/exam-practice/*       -> HTTP ${exam_code} (expected 403)"
+say "   GET /vietsign-practice-private/*    -> HTTP ${priv_code} (expected 403)"
 [[ "$curr_code" == "403" ]] || warn "Expected 403 on vietsign/curriculum-practice/*, got ${curr_code}."
 [[ "$exam_code" == "403" ]] || warn "Expected 403 on vietsign/exam-practice/*, got ${exam_code}."
 [[ "$priv_code" == "403" ]] || warn "Expected 403 on vietsign-practice-private/*, got ${priv_code}."
@@ -595,10 +672,10 @@ pause "Confirm readiness and bucket policies look right. Press Enter to continue
 
 # ── Stage 5: Inspect and upload media (data/ + Google Drive) into vietsign ──
 stage "Inspect and upload media (data/ + Google Drive) into vietsign"
-say "Inventory plain media folders from server data/ and Google Drive, normalize Vietnamese UTF-8 NFC keys, and upload missing files into 'vietsign'."
+say "Inventory plain media folders from server data/ and Google Drive, normalize UTF-8 NFC keys, and upload missing files into 'vietsign'."
 note "Target prefixes inside vietsign: vocabularies/, hust-app/, media-general/, data-collection/, Data_FSL/, etc."
 
-step "If you still need to download media from Google Drive, paste the folder URL to open it first (or press Enter to skip)."
+step "Paste a Google Drive folder URL to open it first (or press Enter to skip)."
 ask GDRIVE_URL "Google Drive media folder URL (Enter to skip opening browser):"
 write_env GDRIVE_URL "$GDRIVE_URL"
 if [[ -n "$GDRIVE_URL" ]]; then
@@ -606,16 +683,13 @@ if [[ -n "$GDRIVE_URL" ]]; then
   pause "Download and extract the Google Drive media folders on the host, then press Enter"
 fi
 
-step "Enter the local path containing extracted Google Drive plain media folders (leave blank if not used)."
-ask GDRIVE_MEDIA_DIR "Google Drive extracted media directory (optional):"
+ask GDRIVE_MEDIA_DIR "Google Drive extracted plain media directory (optional):"
 write_env GDRIVE_MEDIA_DIR "$GDRIVE_MEDIA_DIR"
 
-step "Enter the server plain media folder path (leave blank if ${SERVER_DATA_DIR} is raw MinIO XL storage)."
-note "scripts/media-migration/cli.cjs rejects raw MinIO XL (.minio.sys / xl.meta). For raw XL backups, extract/recover with scripts/minio_recovery/ first."
-ask PLAIN_SERVER_MEDIA_DIR "Server plain media directory (optional; Enter to skip if none):"
+note "scripts/media-migration/cli.cjs rejects raw MinIO XL (.minio.sys / xl.meta). For raw XL backups, extract with scripts/minio_recovery/ first."
+ask PLAIN_SERVER_MEDIA_DIR "Server plain media directory (optional; Enter to skip if ${SERVER_DATA_DIR} is raw XL):"
 write_env PLAIN_SERVER_MEDIA_DIR "$PLAIN_SERVER_MEDIA_DIR"
 
-step "Choose a directory to store mode-0600 JSON ingestion and missing-media reports."
 ask MEDIA_REPORT_DIR "Report output directory (Enter for ${HOME:-/tmp}/vietsign-minio-rebuild-reports):"
 [[ -z "$MEDIA_REPORT_DIR" ]] && MEDIA_REPORT_DIR="${HOME:-/tmp}/vietsign-minio-rebuild-reports"
 write_env MEDIA_REPORT_DIR "$MEDIA_REPORT_DIR"
@@ -623,43 +697,19 @@ mkdir -p "$MEDIA_REPORT_DIR"
 chmod 700 "$MEDIA_REPORT_DIR"
 
 local source_args=()
-if [[ -n "$PLAIN_SERVER_MEDIA_DIR" ]]; then
-  source_args+=(--source "$PLAIN_SERVER_MEDIA_DIR")
-fi
-if [[ -n "$GDRIVE_MEDIA_DIR" ]]; then
-  source_args+=(--source "$GDRIVE_MEDIA_DIR")
-fi
-
-local minio_host minio_port
-minio_host="${MINIO_LOCAL_ENDPOINT%:*}"
-minio_port="${MINIO_LOCAL_ENDPOINT##*:}"
+[[ -n "$PLAIN_SERVER_MEDIA_DIR" ]] && source_args+=(--source "$PLAIN_SERVER_MEDIA_DIR")
+[[ -n "$GDRIVE_MEDIA_DIR" ]] && source_args+=(--source "$GDRIVE_MEDIA_DIR")
 
 if (( ${#source_args[@]} == 0 )); then
   SKIPPED+=("Media ingestion into vietsign (no plain --source directory provided)")
   warn "No plain media directories specified; skipping upload step."
 elif _load_cluster_minio_creds && command -v node >/dev/null 2>&1; then
-  say "1) Running read-only ingestion dry-run (checks NFC keys, Content-Type, and conflicts)..."
-  MINIO_ENDPOINT="$minio_host" \
-  MINIO_PORT="$minio_port" \
-  MINIO_USE_SSL="false" \
-  MINIO_BUCKET_NAME="vietsign" \
-  MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-  MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-  node "${REPO_ROOT}/scripts/media-migration/cli.cjs" ingest --dry-run \
-    "${source_args[@]}" \
-    --report "${MEDIA_REPORT_DIR}/ingest-dry-run.json"
-
+  say "1) Running read-only ingestion dry-run..."
+  _run_media_cli ingest --dry-run "${source_args[@]}" --report "${MEDIA_REPORT_DIR}/ingest-dry-run.json"
   note "Dry-run report saved to ${MEDIA_REPORT_DIR}/ingest-dry-run.json"
+
   if confirm "Upload verified missing files from the source folder(s) into MinIO bucket 'vietsign'?"; then
-    MINIO_ENDPOINT="$minio_host" \
-    MINIO_PORT="$minio_port" \
-    MINIO_USE_SSL="false" \
-    MINIO_BUCKET_NAME="vietsign" \
-    MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-    MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-    node "${REPO_ROOT}/scripts/media-migration/cli.cjs" ingest --apply \
-      "${source_args[@]}" \
-      --report "${MEDIA_REPORT_DIR}/ingest-apply.json"
+    _run_media_cli ingest --apply "${source_args[@]}" --report "${MEDIA_REPORT_DIR}/ingest-apply.json"
     say "Upload report saved to ${MEDIA_REPORT_DIR}/ingest-apply.json"
   else
     SKIPPED+=("Run media ingestion upload (ingest --apply)")
@@ -667,14 +717,14 @@ elif _load_cluster_minio_creds && command -v node >/dev/null 2>&1; then
   fi
 else
   SKIPPED+=("Run scripts/media-migration/cli.cjs ingest (node or MinIO credentials unavailable)")
-  warn "Cannot run scripts/media-migration/cli.cjs here; run ingest --dry-run then ingest --apply on the server."
+  warn "Run ingest --dry-run then ingest --apply on the server using scripts/media-migration/cli.cjs."
 fi
-pause "Press Enter to continue to MySQL legacy URL migration"
+pause "Press Enter to continue to MySQL URL migration dry-run & backup"
 
-# ── Stage 6: Migrate MySQL legacy URLs (dry-run -> backup -> apply) ───────
-stage "Migrate MySQL legacy URLs (dry-run -> backup -> apply)"
-say "Scan all 12 legacy media tables in dry-run mode, take a verified MySQL dump backup, and confirm before running apply."
-note "Only rows whose target object exists in MinIO bucket 'vietsign' are rewritten to /uploads/<prefix>/<file>."
+# ── Stage 6: MySQL URL migration dry-run and verified dump backup ─────────
+stage "MySQL URL migration dry-run and verified dump backup"
+say "Audit all 12 legacy media tables in read-only dry-run mode and take a verified pre-migration MySQL dump."
+note "This stage makes zero database changes."
 
 ask MYSQL_POD "MySQL pod name (Enter for mysql-0):"
 [[ -z "$MYSQL_POD" ]] && MYSQL_POD="mysql-0"
@@ -688,97 +738,98 @@ ask MYSQL_LOCAL_PORT "Local loopback port for kubectl port-forward svc/mysql (En
 [[ -z "$MYSQL_LOCAL_PORT" ]] && MYSQL_LOCAL_PORT="13306"
 write_env MYSQL_LOCAL_PORT "$MYSQL_LOCAL_PORT"
 
-local default_dump="${MEDIA_REPORT_DIR}/${MYSQL_DB_NAME}-pre-migration-$(date +%Y%m%d_%H%M%S).sql"
+local dump_stamp default_dump
+dump_stamp="$(date +%Y%m%d_%H%M%S)"
+default_dump="${MEDIA_REPORT_DIR}/${MYSQL_DB_NAME}-pre-migration-${dump_stamp}.sql"
 ask MYSQL_BACKUP_PATH "Pre-migration MySQL dump output path (Enter for ${default_dump}):"
 [[ -z "$MYSQL_BACKUP_PATH" ]] && MYSQL_BACKUP_PATH="$default_dump"
 write_env MYSQL_BACKUP_PATH "$MYSQL_BACKUP_PATH"
 
-local pf_pid=""
+local backup_sha256=""
 if command -v kubectl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && _load_cluster_minio_creds && _load_cluster_mysql_password; then
+  local dry_pf_pid=""
   say "Starting temporary loopback port-forward to svc/mysql on 127.0.0.1:${MYSQL_LOCAL_PORT}..."
   _kb port-forward --address=127.0.0.1 svc/mysql "${MYSQL_LOCAL_PORT}:3306" >/dev/null 2>&1 &
-  pf_pid=$!
-  _WIZARD_BG_PIDS+=("$pf_pid")
+  dry_pf_pid=$!
+  _WIZARD_BG_PIDS+=("$dry_pf_pid")
   sleep 2
 
   say "1) Running read-only DB URL migration dry-run across all 12 tables..."
-  MINIO_ENDPOINT="$minio_host" \
-  MINIO_PORT="$minio_port" \
-  MINIO_USE_SSL="false" \
-  MINIO_BUCKET_NAME="vietsign" \
-  MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-  MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-  DB_HOST="127.0.0.1" \
-  DB_PORT="$MYSQL_LOCAL_PORT" \
-  DB_USER="root" \
-  DB_PASSWORD="$MYSQL_ROOT_PASSWORD" \
-  DB_NAME="$MYSQL_DB_NAME" \
-  node "${REPO_ROOT}/scripts/media-migration/cli.cjs" migrate --dry-run \
+  _run_media_cli migrate --dry-run \
     --report "${MEDIA_REPORT_DIR}/migrate-dry-run.json" \
     --missing-report "${MEDIA_REPORT_DIR}/missing-media-dry-run.json"
+  _stop_port_forward "$dry_pf_pid"
 
-  say "Dry-run reports written:"
-  note "  Full summary:   ${MEDIA_REPORT_DIR}/migrate-dry-run.json"
-  note "  Missing media:  ${MEDIA_REPORT_DIR}/missing-media-dry-run.json"
+  note "Full dry-run report:   ${MEDIA_REPORT_DIR}/migrate-dry-run.json"
+  note "Missing media report:  ${MEDIA_REPORT_DIR}/missing-media-dry-run.json"
 
   say "2) Taking verified pre-migration MySQL dump backup to ${MYSQL_BACKUP_PATH}..."
-  local backup_sha256=""
   if confirm "Take MySQL dump backup of '${MYSQL_DB_NAME}' from pod '${MYSQL_POD}' now?"; then
     mkdir -p "$(dirname "$MYSQL_BACKUP_PATH")"
+    # shellcheck disable=SC2016
     (umask 077 && _kb exec "$MYSQL_POD" -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump --single-transaction --routines --triggers -u root "$1"' _ "$MYSQL_DB_NAME" > "$MYSQL_BACKUP_PATH")
-    if [[ ! -s "$MYSQL_BACKUP_PATH" ]]; then
-      warn "Backup file '${MYSQL_BACKUP_PATH}' is empty! Aborting DB apply."
-      kill "$pf_pid" >/dev/null 2>&1 || true
+    if [[ ! -s "$MYSQL_BACKUP_PATH" ]] || ! grep -q "Dump completed" "$MYSQL_BACKUP_PATH"; then
+      warn "Backup file '${MYSQL_BACKUP_PATH}' is empty or missing 'Dump completed' footer! Verify before applying."
       return 1
     fi
-    if ! grep -q "Dump completed" "$MYSQL_BACKUP_PATH"; then
-      warn "Backup file '${MYSQL_BACKUP_PATH}' is missing 'Dump completed' footer! Verify before applying."
-      kill "$pf_pid" >/dev/null 2>&1 || true
-      return 1
-    fi
+    local backup_bytes
+    backup_bytes="$(wc -c < "$MYSQL_BACKUP_PATH" | tr -d ' ')"
     backup_sha256="$(_sha256_file "$MYSQL_BACKUP_PATH")"
-    say "Verified MySQL backup: $(ls -lh "$MYSQL_BACKUP_PATH" | awk '{print $5}') (SHA-256: ${backup_sha256})"
+    say "Verified MySQL backup: ${backup_bytes} bytes (SHA-256: ${backup_sha256})"
   else
     SKIPPED+=("Take MySQL backup dump to ${MYSQL_BACKUP_PATH}")
-    warn "Skipped taking backup dump; DB apply requires an existing verified SQL dump."
     if [[ -s "$MYSQL_BACKUP_PATH" ]]; then
       backup_sha256="$(_sha256_file "$MYSQL_BACKUP_PATH")"
       note "Existing backup found at ${MYSQL_BACKUP_PATH} (SHA-256: ${backup_sha256})."
     fi
   fi
+else
+  SKIPPED+=("Run MySQL URL migration dry-run & backup (kubectl, node, or credentials unavailable)")
+  warn "Run migrate --dry-run and mysqldump on the server before applying."
+fi
+pause "Review the dry-run report and verified backup checksum. Press Enter to continue"
 
-  say "3) Apply verified URL rewrites to MySQL (irreversible without restoring backup):"
-  if [[ -n "$backup_sha256" ]] && confirm "Run 'migrate --apply' against '${MYSQL_DB_NAME}' using verified backup '${MYSQL_BACKUP_PATH}'?"; then
-    MINIO_ENDPOINT="$minio_host" \
-    MINIO_PORT="$minio_port" \
-    MINIO_USE_SSL="false" \
-    MINIO_BUCKET_NAME="vietsign" \
-    MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-    MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-    DB_HOST="127.0.0.1" \
-    DB_PORT="$MYSQL_LOCAL_PORT" \
-    DB_USER="root" \
-    DB_PASSWORD="$MYSQL_ROOT_PASSWORD" \
-    DB_NAME="$MYSQL_DB_NAME" \
-    node "${REPO_ROOT}/scripts/media-migration/cli.cjs" migrate --apply \
+# ── Stage 7: Confirm and apply MySQL legacy URL migration ─────────────────
+stage "Confirm and apply MySQL legacy URL migration"
+say "Apply verified /uploads/<prefix>/<file> URL rewrites to '${MYSQL_DB_NAME}'."
+note "Only rows whose destination object exists in MinIO bucket 'vietsign' are updated; missing-media rows stay untouched."
+
+if [[ -z "$backup_sha256" && -s "$MYSQL_BACKUP_PATH" ]]; then
+  backup_sha256="$(_sha256_file "$MYSQL_BACKUP_PATH")"
+fi
+
+if [[ -z "$backup_sha256" ]]; then
+  SKIPPED+=("Run MySQL URL migration (migrate --apply) — missing verified SQL backup")
+  warn "No verified MySQL backup found at '${MYSQL_BACKUP_PATH}'; refusing to run migrate --apply."
+elif command -v kubectl >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && _load_cluster_minio_creds && _load_cluster_mysql_password; then
+  say "Verified backup: ${MYSQL_BACKUP_PATH}"
+  note "SHA-256: ${backup_sha256}"
+  if confirm "Run 'migrate --apply' against '${MYSQL_DB_NAME}' using verified backup '${MYSQL_BACKUP_PATH}'?"; then
+    local apply_pf_pid=""
+    _kb port-forward --address=127.0.0.1 svc/mysql "${MYSQL_LOCAL_PORT}:3306" >/dev/null 2>&1 &
+    apply_pf_pid=$!
+    _WIZARD_BG_PIDS+=("$apply_pf_pid")
+    sleep 2
+
+    _run_media_cli migrate --apply \
       --backup-file "$MYSQL_BACKUP_PATH" \
       --backup-sha256 "$backup_sha256" \
       --report "${MEDIA_REPORT_DIR}/migrate-apply.json" \
       --missing-report "${MEDIA_REPORT_DIR}/missing-media-apply.json"
-    say "DB URL migration applied. Missing-media rows (if any) were left untouched in ${MEDIA_REPORT_DIR}/missing-media-apply.json."
+    _stop_port_forward "$apply_pf_pid"
+
+    say "DB URL migration applied. Missing-media rows (if any) are listed in ${MEDIA_REPORT_DIR}/missing-media-apply.json."
   else
     SKIPPED+=("Run MySQL URL migration (migrate --apply)")
     warn "Skipped running migrate --apply."
   fi
-
-  kill "$pf_pid" >/dev/null 2>&1 || true
 else
-  SKIPPED+=("Run MySQL URL migration dry-run / backup / apply (kubectl, node, or credentials unavailable)")
-  warn "Run dry-run, mysqldump, and apply on the server using scripts/media-migration/cli.cjs."
+  SKIPPED+=("Run MySQL URL migration (migrate --apply) — kubectl, node, or credentials unavailable")
+  warn "Run migrate --apply on the server with --backup-file and --backup-sha256."
 fi
 pause "Press Enter to continue to live end-to-end verification"
 
-# ── Stage 7: Live verification (/vocabularies/1930 Range & 403 privacy) ───
+# ── Stage 8: Live verification (/vocabularies/1930 Range & 403 privacy) ───
 stage "Verify live readiness, /vocabularies/1930 Range playback, and 403 privacy"
 say "Verify MinIO readiness, HTTP 200/206 Range streaming on /vocabularies/1930 under https://vietsign.emr.edu.vn, browser playback, and 403 privacy guards."
 
@@ -791,10 +842,9 @@ ask VOCAB_TEST_ID "Dictionary vocabulary ID to verify (Enter for 1930):"
 [[ -z "$VOCAB_TEST_ID" ]] && VOCAB_TEST_ID="1930"
 write_env VOCAB_TEST_ID "$VOCAB_TEST_ID"
 
-say "1) MinIO readiness check (http://${MINIO_LOCAL_ENDPOINT}/minio/health/ready):"
 local live_ready_code
 live_ready_code="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/minio/health/ready")"
-say "   HTTP ${live_ready_code} (expected 200)"
+say "1) MinIO readiness (/minio/health/ready): HTTP ${live_ready_code} (expected 200)"
 [[ "$live_ready_code" == "200" ]] || warn "MinIO readiness returned ${live_ready_code} instead of 200."
 
 say "2) Resolving video URL from ${PUBLIC_DOMAIN}/user-service/teaching-management/vocabularies/${VOCAB_TEST_ID}:"
@@ -809,20 +859,23 @@ if command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
       try {
         const body = JSON.parse(fs.readFileSync(0, "utf8"));
         const data = body && (body.data || body);
-        const raw = (data && data.videos_path) || "";
-        process.stdout.write(String(raw));
+        process.stdout.write(String((data && data.videos_path) || ""));
       } catch {
         process.exit(0);
       }
     ')"
     say "   API data.videos_path: ${raw_video_path:-<empty>}"
     if [[ "$raw_video_path" == *"wesign.ibme.edu.vn"* ]]; then
-      warn "Record ${VOCAB_TEST_ID} still points to retired domain wesign.ibme.edu.vn! Check Stage 6 missing-media report."
+      warn "Record ${VOCAB_TEST_ID} still points to retired domain wesign.ibme.edu.vn! Check Stage 6/7 missing-media report."
     elif [[ "$raw_video_path" == /* ]]; then
+      # Preserve already percent-encoded %XX sequences from urlRules.cjs without double-encoding.
       resolved_video_url="$(PUBLIC_DOMAIN="$PUBLIC_DOMAIN" RAW_VIDEO_PATH="$raw_video_path" node -e '
         const base = process.env.PUBLIC_DOMAIN + "/user-service";
-        const encoded = encodeURI(process.env.RAW_VIDEO_PATH);
-        process.stdout.write(base + encoded);
+        const safePath = process.env.RAW_VIDEO_PATH.replace(
+          /[^A-Za-z0-9\-._~:/?#[\]@!$&'\''()*+,;=%]|%(?![0-9A-Fa-f]{2})/g,
+          (ch) => encodeURIComponent(ch)
+        );
+        process.stdout.write(base + safePath);
       ')"
     elif [[ "$raw_video_path" =~ ^https?:// ]]; then
       resolved_video_url="$raw_video_path"
@@ -834,50 +887,51 @@ fi
 
 if [[ -n "$resolved_video_url" ]]; then
   say "   Resolved video URL: ${resolved_video_url}"
-  say "3) Checking full response (HTTP 200, Accept-Ranges, Content-Type):"
-  local head_headers head_status
+  local head_headers head_status range_headers range_status
   head_headers="$(curl -sSI "$resolved_video_url" 2>/dev/null || true)"
-  head_status="$(printf '%s\n' "$head_headers" | awk 'NR==1 {print $2}')"
-  say "   HEAD status: ${head_status:-000} (expected 200)"
-  printf '%s\n' "$head_headers" | grep -iE '^(content-type|accept-ranges|content-length):' | sed 's/^/   /' || true
+  head_status="$(printf '%s\n' "$head_headers" | _extract_http_status)"
+  say "3) Full response (HEAD): HTTP ${head_status:-000} (expected 200)"
+  printf '%s\n' "$head_headers" | tr -d '\r' | grep -iE '^(content-type|accept-ranges|content-length):' | sed 's/^/   /' || true
+  [[ "$head_status" == "200" ]] || warn "Expected HTTP 200 for HEAD ${resolved_video_url}, got ${head_status:-000}."
 
-  say "4) Checking partial byte-range streaming (Range: bytes=0-1023 -> HTTP 206):"
-  local range_headers range_status
   range_headers="$(curl -sS -o /dev/null -D - -H "Range: bytes=0-1023" "$resolved_video_url" 2>/dev/null || true)"
-  range_status="$(printf '%s\n' "$range_headers" | awk 'NR==1 {print $2}')"
-  say "   Range status: ${range_status:-000} (expected 206)"
-  printf '%s\n' "$range_headers" | grep -iE '^(content-range|content-length|content-type|accept-ranges):' | sed 's/^/   /' || true
+  range_status="$(printf '%s\n' "$range_headers" | _extract_http_status)"
+  say "4) Byte-range request (Range: bytes=0-1023): HTTP ${range_status:-000} (expected 206)"
+  printf '%s\n' "$range_headers" | tr -d '\r' | grep -iE '^(content-range|content-length|content-type|accept-ranges):' | sed 's/^/   /' || true
   [[ "$range_status" == "206" ]] || warn "Expected HTTP 206 Partial Content for Range: bytes=0-1023, got ${range_status:-000}."
 else
   SKIPPED+=("Verify HTTP 200/206 on resolved video URL for /vocabularies/${VOCAB_TEST_ID}")
   warn "Could not automatically resolve video URL; verify manually with curl -I and curl -H 'Range: bytes=0-1023'."
 fi
 
-say "5) Verifying private paths return HTTP 403:"
-local live_curr_minio live_priv_minio live_curr_proxy
+say "5) Verifying private paths deny anonymous reads:"
+local live_curr_minio live_priv_minio live_curr_nginx live_curr_proxy
 live_curr_minio="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign/curriculum-practice/__policy-probe__")"
 live_priv_minio="$(_http_status "http://${MINIO_LOCAL_ENDPOINT}/vietsign-practice-private/__policy-probe__")"
+live_curr_nginx="$(_http_status "${PUBLIC_DOMAIN}/vietsign/curriculum-practice/__policy-probe__")"
 live_curr_proxy="$(_http_status "${PUBLIC_DOMAIN}/user-service/uploads/curriculum-practice/__policy-probe__")"
-say "   MinIO /vietsign/curriculum-practice/*      -> HTTP ${live_curr_minio} (expected 403)"
-say "   MinIO /vietsign-practice-private/*         -> HTTP ${live_priv_minio} (expected 403)"
-say "   Proxy /user-service/uploads/curriculum-practice/* -> HTTP ${live_curr_proxy} (expected 403)"
+say "   MinIO /vietsign/curriculum-practice/*            -> HTTP ${live_curr_minio} (expected 403)"
+say "   MinIO /vietsign-practice-private/*               -> HTTP ${live_priv_minio} (expected 403)"
+say "   Public /vietsign/curriculum-practice/*           -> HTTP ${live_curr_nginx} (expected 403)"
+say "   Proxy  /user-service/uploads/curriculum-practice/* -> HTTP ${live_curr_proxy} (expected 401 or 403)"
 [[ "$live_curr_minio" == "403" ]] || warn "Expected 403 on MinIO vietsign/curriculum-practice/*, got ${live_curr_minio}."
 [[ "$live_priv_minio" == "403" ]] || warn "Expected 403 on MinIO vietsign-practice-private/*, got ${live_priv_minio}."
-[[ "$live_curr_proxy" == "403" ]] || warn "Expected 403 on backend proxy curriculum-practice/*, got ${live_curr_proxy}."
+[[ "$live_curr_nginx" == "403" ]] || warn "Expected 403 on public /vietsign/curriculum-practice/*, got ${live_curr_nginx}."
+[[ "$live_curr_proxy" == "401" || "$live_curr_proxy" == "403" ]] || warn "Expected 401 or 403 on proxy curriculum-practice/*, got ${live_curr_proxy}."
 
 say "6) Browser playback verification:"
 open_url "${PUBLIC_DOMAIN}/vocabularies/${VOCAB_TEST_ID}"
-step "Open DevTools -> Network, play and scrub the video on ${PUBLIC_DOMAIN}/vocabularies/${VOCAB_TEST_ID}."
-step "Verify the video plays smoothly and does NOT display \"Không tải được video minh họa\"."
+step "Play and scrub ${PUBLIC_DOMAIN}/vocabularies/${VOCAB_TEST_ID} in the browser (DevTools -> Network)."
+step "Confirm smooth playback without \"Không tải được video minh họa\"."
 if ! confirm "Did ${PUBLIC_DOMAIN}/vocabularies/${VOCAB_TEST_ID} play cleanly without \"Không tải được video minh họa\"?"; then
   SKIPPED+=("Confirm browser playback on ${PUBLIC_DOMAIN}/vocabularies/${VOCAB_TEST_ID}")
   warn "Browser playback not yet confirmed; inspect Network tab and backend logs before closing the incident."
 fi
 
-# ── Stage 8: Configure & verify scheduled off-cluster backup cron ─────────
-stage "Configure and verify scheduled off-cluster backup cron"
-say "Install a scheduled off-cluster backup job (mc mirror or rclone) backing up BOTH 'vietsign' and 'vietsign-practice-private' outside Kubernetes."
-note "Credentials stay in ~/.mc/config.json or ~/.config/rclone/rclone.conf (mode 0600) — never embedded in the backup script, crontab, or git."
+# ── Stage 9: Configure off-cluster backup tool & destination ──────────────
+stage "Configure off-cluster backup tool and destination"
+say "Select mc mirror or rclone, define the off-cluster destination, and configure local/remote credentials."
+note "Credentials stay in ~/.mc/config.json or ~/.config/rclone/rclone.conf (mode 0600) — never in the backup script, crontab, or git."
 
 while true; do
   ask BACKUP_TOOL "Off-cluster backup tool ('mc' or 'rclone'; Enter for mc):"
@@ -889,143 +943,112 @@ while true; do
 done
 write_env BACKUP_TOOL "$BACKUP_TOOL"
 
-if [[ "$BACKUP_TOOL" == "mc" ]]; then
-  step "Specify the off-cluster mc destination prefix (e.g. offsite-s3/vietsign-backups)."
-else
-  step "Specify the off-cluster rclone remote destination (e.g. offsite:vietsign-backups)."
-fi
 while true; do
-  ask BACKUP_REMOTE_TARGET "Off-cluster backup destination target (required):"
+  ask BACKUP_REMOTE_TARGET "Off-cluster backup target (e.g. offsite/vietsign-backups or offsite:vietsign-backups):"
   [[ -n "$BACKUP_REMOTE_TARGET" ]] && break
   warn "Off-cluster backup destination target is required."
 done
 BACKUP_REMOTE_TARGET="${BACKUP_REMOTE_TARGET%/}"
 write_env BACKUP_REMOTE_TARGET "$BACKUP_REMOTE_TARGET"
 
-ask BACKUP_CRON_SCHEDULE "Cron schedule expression (Enter for '0 3 * * *' = 03:00 daily):"
+ask BACKUP_CRON_SCHEDULE "Cron schedule (Enter for '0 3 * * *' = 03:00 daily):"
 [[ -z "$BACKUP_CRON_SCHEDULE" ]] && BACKUP_CRON_SCHEDULE="0 3 * * *"
 write_env BACKUP_CRON_SCHEDULE "$BACKUP_CRON_SCHEDULE"
 
-ask BACKUP_SCRIPT_PATH "Backup runner script path (Enter for /usr/local/sbin/vietsign-minio-backup.sh):"
-[[ -z "$BACKUP_SCRIPT_PATH" ]] && BACKUP_SCRIPT_PATH="/usr/local/sbin/vietsign-minio-backup.sh"
+local default_script="${HOME:-/tmp}/.local/bin/vietsign-minio-backup.sh"
+ask BACKUP_SCRIPT_PATH "Backup runner script path (Enter for ${default_script}):"
+[[ -z "$BACKUP_SCRIPT_PATH" ]] && BACKUP_SCRIPT_PATH="$default_script"
 write_env BACKUP_SCRIPT_PATH "$BACKUP_SCRIPT_PATH"
 
-ask BACKUP_LOG_PATH "Backup log file path (Enter for /var/log/vietsign-minio-backup.log):"
-[[ -z "$BACKUP_LOG_PATH" ]] && BACKUP_LOG_PATH="/var/log/vietsign-minio-backup.log"
+local default_log="${HOME:-/tmp}/vietsign-minio-backup.log"
+ask BACKUP_LOG_PATH "Backup log file path (Enter for ${default_log}):"
+[[ -z "$BACKUP_LOG_PATH" ]] && BACKUP_LOG_PATH="$default_log"
 write_env BACKUP_LOG_PATH "$BACKUP_LOG_PATH"
 
 if [[ "$BACKUP_TOOL" == "mc" ]]; then
-  if command -v mc >/dev/null 2>&1 && _load_cluster_minio_creds && confirm "Configure local mc alias 'vietsign-local' -> http://${MINIO_LOCAL_ENDPOINT} (stored mode 0600 in ~/.mc/config.json)?"; then
-    local mc_tmp
-    mc_tmp="$(mktemp -d)"
-    chmod 700 "$mc_tmp"
-    _WIZARD_TMP_DIRS+=("$mc_tmp")
-    MINIO_ALIAS_URL="http://${MINIO_LOCAL_ENDPOINT}" \
-    MINIO_ACCESS_KEY="$MINIO_ROOT_USER" \
-    MINIO_SECRET_KEY="$MINIO_ROOT_PASSWORD" \
-    node -e '
-      const fs = require("node:fs");
-      const payload = {
-        url: process.env.MINIO_ALIAS_URL,
-        accessKey: process.env.MINIO_ACCESS_KEY,
-        secretKey: process.env.MINIO_SECRET_KEY,
-        api: "s3v4",
-        path: "auto",
-      };
-      fs.writeFileSync(process.argv[1], JSON.stringify(payload) + "\n", { mode: 0o600 });
-    ' "${mc_tmp}/vietsign-local.json"
-    mc alias import vietsign-local "${mc_tmp}/vietsign-local.json"
-    rm -rf "$mc_tmp"
-    [[ -f "${HOME}/.mc/config.json" ]] && chmod 600 "${HOME}/.mc/config.json" || true
+  if command -v mc >/dev/null 2>&1 && _load_cluster_minio_creds && confirm "Configure local mc alias 'vietsign-local' -> http://${MINIO_LOCAL_ENDPOINT} (mode 0600 ~/.mc/config.json)?"; then
+    _import_mc_alias "vietsign-local" "http://${MINIO_LOCAL_ENDPOINT}" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
   fi
-
   local remote_alias="${BACKUP_REMOTE_TARGET%%/*}"
   if command -v mc >/dev/null 2>&1 && confirm "Configure off-cluster mc alias '${remote_alias}' now? (Skip if already configured)"; then
-    ask BACKUP_REMOTE_URL "Off-cluster S3 endpoint URL for alias '${remote_alias}' (e.g. https://s3.example.com):"
+    ask BACKUP_REMOTE_URL "Off-cluster S3 endpoint URL for '${remote_alias}' (e.g. https://s3.example.com):"
     write_env BACKUP_REMOTE_URL "$BACKUP_REMOTE_URL"
     ask BACKUP_REMOTE_ACCESS_KEY "Off-cluster S3 access key for '${remote_alias}' (stored in ~/.mc/config.json only):"
     ask_secret BACKUP_REMOTE_SECRET_KEY "Off-cluster S3 secret key for '${remote_alias}' (hidden; ~/.mc/config.json only):"
-    local remote_tmp
-    remote_tmp="$(mktemp -d)"
-    chmod 700 "$remote_tmp"
-    _WIZARD_TMP_DIRS+=("$remote_tmp")
-    REMOTE_ALIAS_URL="$BACKUP_REMOTE_URL" \
-    REMOTE_ACCESS_KEY="$BACKUP_REMOTE_ACCESS_KEY" \
-    REMOTE_SECRET_KEY="$BACKUP_REMOTE_SECRET_KEY" \
-    node -e '
-      const fs = require("node:fs");
-      const payload = {
-        url: process.env.REMOTE_ALIAS_URL,
-        accessKey: process.env.REMOTE_ACCESS_KEY,
-        secretKey: process.env.REMOTE_SECRET_KEY,
-        api: "s3v4",
-        path: "auto",
-      };
-      fs.writeFileSync(process.argv[1], JSON.stringify(payload) + "\n", { mode: 0o600 });
-    ' "${remote_tmp}/${remote_alias}.json"
-    mc alias import "$remote_alias" "${remote_tmp}/${remote_alias}.json"
-    rm -rf "$remote_tmp"
-    [[ -f "${HOME}/.mc/config.json" ]] && chmod 600 "${HOME}/.mc/config.json" || true
+    _import_mc_alias "$remote_alias" "$BACKUP_REMOTE_URL" "$BACKUP_REMOTE_ACCESS_KEY" "$BACKUP_REMOTE_SECRET_KEY"
   fi
 else
-  step "Ensure rclone remotes 'vietsign-local' (S3 -> http://${MINIO_LOCAL_ENDPOINT}) and '${BACKUP_REMOTE_TARGET%%:*}' are configured via 'rclone config' (chmod 600 ~/.config/rclone/rclone.conf)."
-  pause "Press Enter once rclone remotes are configured"
+  step "Configure rclone remotes 'vietsign-local' (S3 -> http://${MINIO_LOCAL_ENDPOINT}) and '${BACKUP_REMOTE_TARGET%%:*}' via 'rclone config' (chmod 600 ~/.config/rclone/rclone.conf)."
 fi
+pause "Press Enter to install and verify the off-cluster backup cron job"
 
-if confirm "Install backup runner script at '${BACKUP_SCRIPT_PATH}' and schedule cron '${BACKUP_CRON_SCHEDULE}'?"; then
-  local runner_tmp
+# ── Stage 10: Install & verify scheduled off-cluster backup cron ──────────
+stage "Install and verify scheduled off-cluster backup cron"
+say "Install '${BACKUP_SCRIPT_PATH}' syncing both 'vietsign' and 'vietsign-practice-private', schedule cron '${BACKUP_CRON_SCHEDULE}', and run a live test."
+
+if confirm "Install off-cluster backup runner '${BACKUP_SCRIPT_PATH}' and cron entry '${BACKUP_CRON_SCHEDULE}'?"; then
+  local runner_tmp staged_script escaped_log escaped_target escaped_tool
   runner_tmp="$(mktemp -d)"
   chmod 700 "$runner_tmp"
   _WIZARD_TMP_DIRS+=("$runner_tmp")
-  local staged_script="${runner_tmp}/vietsign-minio-backup.sh"
+  staged_script="${runner_tmp}/vietsign-minio-backup.sh"
 
-  if [[ "$BACKUP_TOOL" == "mc" ]]; then
-    cat > "$staged_script" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
+  escaped_log="$(printf '%q' "$BACKUP_LOG_PATH")"
+  escaped_target="$(printf '%q' "$BACKUP_REMOTE_TARGET")"
+  escaped_tool="$(printf '%q' "$BACKUP_TOOL")"
+
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+    printf 'LOG_FILE=%s\n' "$escaped_log"
+    printf 'TARGET=%s\n' "$escaped_target"
+    printf 'BACKUP_TOOL=%s\n' "$escaped_tool"
+    cat <<'BACKUP_RUNNER_EOF'
+export PATH="${HOME}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 LOCK_FILE="/tmp/vietsign-minio-backup.lock"
-LOG_FILE="${BACKUP_LOG_PATH}"
-TARGET="${BACKUP_REMOTE_TARGET}"
-exec 9>"\${LOCK_FILE}"
-flock -n 9 || { echo "\$(date -u +%FT%TZ) backup already running" >> "\${LOG_FILE}"; exit 0; }
+mkdir -p "$(dirname "${LOG_FILE}")"
+exec 9>"${LOCK_FILE}"
+flock -n 9 || { echo "$(date -u +%FT%TZ) backup already running" >> "${LOG_FILE}"; exit 0; }
 {
-  echo "\$(date -u +%FT%TZ) [START] mc mirror vietsign + vietsign-practice-private -> \${TARGET}"
-  mc mirror --overwrite --remove vietsign-local/vietsign "\${TARGET}/vietsign"
-  mc mirror --overwrite --remove vietsign-local/vietsign-practice-private "\${TARGET}/vietsign-practice-private"
-  echo "\$(date -u +%FT%TZ) [OK] off-cluster backup finished"
-} >> "\${LOG_FILE}" 2>&1
-EOF
+  echo "$(date -u +%FT%TZ) [START] ${BACKUP_TOOL} off-cluster backup -> ${TARGET}"
+  if [[ "${BACKUP_TOOL}" == "mc" ]]; then
+    mc mirror --overwrite --remove vietsign-local/vietsign "${TARGET}/vietsign"
+    mc mirror --overwrite --remove vietsign-local/vietsign-practice-private "${TARGET}/vietsign-practice-private"
   else
-    cat > "$staged_script" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-LOCK_FILE="/tmp/vietsign-minio-backup.lock"
-LOG_FILE="${BACKUP_LOG_PATH}"
-TARGET="${BACKUP_REMOTE_TARGET}"
-exec 9>"\${LOCK_FILE}"
-flock -n 9 || { echo "\$(date -u +%FT%TZ) backup already running" >> "\${LOG_FILE}"; exit 0; }
-{
-  echo "\$(date -u +%FT%TZ) [START] rclone sync vietsign + vietsign-practice-private -> \${TARGET}"
-  rclone sync vietsign-local:vietsign "\${TARGET}/vietsign"
-  rclone sync vietsign-local:vietsign-practice-private "\${TARGET}/vietsign-practice-private"
-  echo "\$(date -u +%FT%TZ) [OK] off-cluster backup finished"
-} >> "\${LOG_FILE}" 2>&1
-EOF
+    rclone sync vietsign-local:vietsign "${TARGET}/vietsign"
+    rclone sync vietsign-local:vietsign-practice-private "${TARGET}/vietsign-practice-private"
   fi
-
+  echo "$(date -u +%FT%TZ) [OK] off-cluster backup finished"
+} >> "${LOG_FILE}" 2>&1
+BACKUP_RUNNER_EOF
+  } > "$staged_script"
   chmod 750 "$staged_script"
-  mkdir -p "$(dirname "$BACKUP_SCRIPT_PATH")" "$(dirname "$BACKUP_LOG_PATH")" 2>/dev/null || true
-  if [[ -w "$(dirname "$BACKUP_SCRIPT_PATH")" ]]; then
+
+  local script_dir log_dir cur_user cur_group
+  script_dir="$(dirname "$BACKUP_SCRIPT_PATH")"
+  log_dir="$(dirname "$BACKUP_LOG_PATH")"
+  cur_user="$(id -un)"
+  cur_group="$(id -gn)"
+  mkdir -p "$script_dir" "$log_dir" 2>/dev/null || true
+
+  if [[ -w "$script_dir" ]]; then
     cp "$staged_script" "$BACKUP_SCRIPT_PATH"
     chmod 750 "$BACKUP_SCRIPT_PATH"
   else
-    sudo install -m 750 "$staged_script" "$BACKUP_SCRIPT_PATH"
+    sudo install -o "$cur_user" -g "$cur_group" -m 750 "$staged_script" "$BACKUP_SCRIPT_PATH"
+  fi
+  if [[ -w "$log_dir" ]]; then
+    (umask 077 && : >> "$BACKUP_LOG_PATH")
+  else
+    sudo touch "$BACKUP_LOG_PATH"
+    sudo chown "${cur_user}:${cur_group}" "$BACKUP_LOG_PATH"
+    sudo chmod 640 "$BACKUP_LOG_PATH"
   fi
   rm -rf "$runner_tmp"
 
   local cron_tag="# vietsign-minio-offcluster-backup"
-  local cron_line="${BACKUP_CRON_SCHEDULE} ${BACKUP_SCRIPT_PATH} ${cron_tag}"
-  local existing_cron
+  local escaped_script cron_line existing_cron
+  escaped_script="$(printf '%q' "$BACKUP_SCRIPT_PATH")"
+  cron_line="${BACKUP_CRON_SCHEDULE} ${escaped_script} ${cron_tag}"
   existing_cron="$(crontab -l 2>/dev/null | grep -vF "$cron_tag" || true)"
   if [[ -n "$existing_cron" ]]; then
     printf '%s\n%s\n' "$existing_cron" "$cron_line" | crontab -
@@ -1039,13 +1062,16 @@ EOF
     "$BACKUP_SCRIPT_PATH"
     say "One-shot backup exited 0. Recent log lines from ${BACKUP_LOG_PATH}:"
     tail -n 10 "$BACKUP_LOG_PATH" 2>/dev/null || true
-    if [[ "$BACKUP_TOOL" == "mc" ]]; then
-      mc ls "${BACKUP_REMOTE_TARGET}/vietsign" | head -n 10 || true
-      mc ls "${BACKUP_REMOTE_TARGET}/vietsign-practice-private" | head -n 10 || true
-    else
-      rclone lsd "${BACKUP_REMOTE_TARGET}/vietsign" | head -n 10 || true
-      rclone lsd "${BACKUP_REMOTE_TARGET}/vietsign-practice-private" | head -n 10 || true
-    fi
+    case "$BACKUP_TOOL" in
+      mc)
+        mc ls "${BACKUP_REMOTE_TARGET}/vietsign" | awk 'NR<=10' || true
+        mc ls "${BACKUP_REMOTE_TARGET}/vietsign-practice-private" | awk 'NR<=10' || true
+        ;;
+      rclone)
+        rclone lsd "${BACKUP_REMOTE_TARGET}/vietsign" | awk 'NR<=10' || true
+        rclone lsd "${BACKUP_REMOTE_TARGET}/vietsign-practice-private" | awk 'NR<=10' || true
+        ;;
+    esac
   else
     SKIPPED+=("Run one-shot verification of ${BACKUP_SCRIPT_PATH}")
     warn "Skipped live backup verification; run '${BACKUP_SCRIPT_PATH}' manually and check exit status 0."
