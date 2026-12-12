@@ -86,3 +86,7 @@ Run the automated static validation tests from the repository root:
 ```bash
 node --test scripts/release/k8s-manifests.test.cjs
 ```
+
+## 6. Interactive End-to-End Server Rebuild Wizard
+
+For full guided rebuild, media restoration, DB URL migration, live `/vocabularies/1930` verification, and off-cluster backup cron setup on the server, run [`scripts/minio/rebuild-wizard.sh`](../scripts/minio/rebuild-wizard.sh) (see [`docs/minio/README.md`](../docs/minio/README.md)).
