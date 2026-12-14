@@ -425,7 +425,7 @@ export const Home: React.FC = () => {
               <div className="mt-4 space-y-4">
                 <div>
                   <div className="mb-1.5 flex items-baseline justify-between text-sm">
-                    <span className="text-gray-600">Hoạt động đã mở</span>
+                    <span className="text-gray-600">Hoạt động đã học</span>
                     <span className="font-bold text-gray-900 tabular-nums">
                       {summary.attempted}/{summary.total}
                     </span>
@@ -439,9 +439,9 @@ export const Home: React.FC = () => {
                 </div>
                 <dl className="divide-y divide-gray-100 border-t border-gray-100 text-sm">
                   <div className="flex items-center justify-between py-2.5">
-                    <dt className="text-gray-600">Hoàn thành chính thức</dt>
+                    <dt className="text-gray-600">Đã hoàn thành</dt>
                     <dd className="font-semibold text-gray-900 tabular-nums">
-                      {summary.officialCompleted}
+                      {(summary.officialCompleted || 0) + (summary.statuses?.practiced || 0) + (summary.statuses?.viewed || 0) + (summary.statuses?.reviewed || 0)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between py-2.5">
