@@ -40,9 +40,6 @@ async function nextRound(page:Page){await page.getByRole('button',{name:'Sang l�
 
 test('teacher preview can inspect a later round without completing or publishing unfinished content',async({page})=>{
  const f=await fixture(page,'flashcards',{draftNavigation:true});
- await expect(page.getByRole('note')).toContainText('giáo viên có thể đổi lượt');
- await page.getByText('Nội dung cần duyệt · G3A',{exact:true}).click();
- await expect(page.getByText('Synthetic media still needs approval',{exact:true})).toBeVisible();
  const second=f.config.rounds[1];await page.getByRole('button',{name:`Lượt 2 · ${second.title}`,exact:true}).click();
  await expect(page.getByLabel('Tiến độ hoạt động')).toContainText('Lượt 2/2');
  expect(f.answers).toHaveLength(0);

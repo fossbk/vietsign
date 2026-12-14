@@ -23,7 +23,6 @@ export function LearningItemRenderer({value,replayToken=0,hint=false,compact=fal
  const content=(expanded=false)=>current.type==='image'?(failedSource===current.content?<p role="alert" className="rounded-xl bg-amber-50 p-4">Không tải được ảnh{mediaLabel?` ${mediaLabel}`:''}. {controls&&<button type="button" className="min-h-11 underline" onClick={()=>setFailedSource('')}>Tải lại ảnh</button>}</p>:<Image unoptimized width={640} height={640} src={current.content!} alt={mediaLabel||'Tranh minh họa'} onError={()=>setFailedSource(current.content!)} className={`${compact&&!expanded?'h-28':'h-52'} mx-auto w-full object-contain`}/>):<VideoPlayer videoUrl={current.content!} title={mediaLabel} autoPlay={false} showControls={controls} compact={compact&&!expanded} provider="file" playbackRate={hint?0.5:1} replayToken={replayToken}/>;
  const ctrlClass=compact?'min-h-9 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-2':'min-h-11 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-2';
  return <div className="min-w-0 w-full space-y-2">
-  {value.technicalSample&&<p className="rounded bg-slate-100 p-2 text-xs font-semibold">Video kỹ thuật thử trình phát · không phải mẫu ký hiệu</p>}
   {!zoom&&content(false)}
   {controls&&<div className="flex flex-wrap items-center gap-2">
    <button type="button" aria-label={`Phóng to ${visibleLabel||'học liệu'}`} onClick={()=>setZoom(true)} className={ctrlClass}>＋ Phóng to</button>

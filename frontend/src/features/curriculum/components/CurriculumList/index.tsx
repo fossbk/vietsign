@@ -173,14 +173,12 @@ export function CurriculumList() {
 
       {/* Level Tabs (Lớp 1 - 5) */}
       <LearningOverviewPanel {...overview}/>
-      {overview.data&&!overview.error&&['teacher','admin','super_admin'].includes(overview.data.role)&&<Link href="/curriculum/editor" className="inline-block min-h-11 py-3 font-bold text-primary-700 hover:text-primary-800 underline">Biên tập chương trình nháp</Link>}
       {overview.data&&!overview.error&&<ClassPracticeList items={overview.data.practices} student={overview.data.role==='student'}/>}
       <div className="flex flex-wrap items-center gap-2 pb-2">
         {LEVELS.map((lvl) => {
           const isSelected = selectedLevel === lvl.code;
           const cat = catalog.find(c => c.code === lvl.code);
-          const hasReady = (cat?.availableLessons ?? 0) > 0;
-          const hasDraft = !hasReady && (cat?.totalLessons ?? 0) > 0;
+          const hasLessons = (cat?.totalLessons ?? 0) > 0;
           return (
             <button
               key={lvl.code}
@@ -193,13 +191,11 @@ export function CurriculumList() {
             >
               <Layers size={18} />
               {lvl.label}
-              {!hasReady && (
+              {!hasLessons && (
                 <span className={`text-[10px] px-2 py-0.5 rounded-full ml-1 ${
-                  hasDraft
-                    ? isSelected ? "bg-amber-400/30 text-white" : "bg-amber-100 text-amber-800"
-                    : isSelected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                  isSelected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
                 }`}>
-                  {hasDraft ? "Đang biên soạn" : "Sắp mở"}
+                  Sắp mở
                 </span>
               )}
             </button>
@@ -267,9 +263,6 @@ export function CurriculumList() {
                       <span className="text-xs font-black text-primary-600 uppercase tracking-wider bg-primary-50 px-2.5 py-1 rounded-lg">
                         {lesson.lesson_code}
                       </span>
-                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${lesson.readiness === "ready" ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-amber-800 bg-amber-50 border-amber-200"}`}>
-                        {lesson.readiness === "ready" ? "Sẵn sàng học" : "Đang biên soạn"}
-                      </span>
                     </div>
                     <h3 className="text-xl md:text-2xl font-black text-gray-900">
                       {lesson.title}
@@ -277,18 +270,20 @@ export function CurriculumList() {
                     {(() => {
                       const rawDesc = (lesson.description || "").trim();
                       const cleanTitle = (lesson.title || "").trim();
-                      const trimmed = rawDesc.startsWith(cleanTitle)
+                      const withoutTitle = rawDesc.startsWith(cleanTitle)
                         ? rawDesc.slice(cleanTitle.length).replace(/^[\s:–—-]+/, "").trim()
                         : rawDesc;
+                      const trimmed = withoutTitle.replace(/\s*Đã chốt:.*$/i, "").trim();
                       return trimmed ? <p className="text-gray-500 text-sm">{trimmed}</p> : null;
                     })()}
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-4 self-end md:self-auto">
                     <div className="text-right whitespace-nowrap">
-                      <span className="text-xs text-gray-400 font-bold uppercase">Hoạt động</span>
-                      <div className="text-base font-black text-gray-800">
-                        {lesson.published_activities ?? 0}/{lesson.total_activities ?? 0} sẵn sàng
+                      <div className="text-sm font-bold text-gray-700">
+                        {(lesson.published_activities ?? 0) > 0
+                          ? `${lesson.published_activities}/${lesson.total_activities ?? 0} sẵn sàng`
+                          : `${lesson.total_activities ?? 0} hoạt động`}
                       </div>
                     </div>
 
@@ -382,14 +377,22 @@ export function CurriculumList() {
                                 </div>
                               </div>
 
-                              {progress&&<LearningState value={progress}/>}
+                              {progress&&progress.status!=='not_started'&&<LearningState value={progress} hideStatus/>}
                               <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                                <span className={`text-xs font-semibold ${act.is_completed ? 'text-emerald-700' : act.readiness==='ready' ? 'text-emerald-600' : 'text-amber-700'}`}>
-                                  {act.is_completed?'Đã đạt':act.readiness==='ready'?'Sẵn sàng':'Đang biên soạn'}
-                                </span>
-                                <span className={`inline-flex items-center gap-1 text-sm font-bold ${canOpen ? "text-primary-600 group-hover:translate-x-1 transition-transform" : "text-gray-400"}`}>
-                                  {!canOpen?'Chưa mở':progress?'Mở lượt đã lưu':act.readiness==='ready'?'Vào học':'Xem thử'} {canOpen && <Play size={14} className="fill-current" />}
-                                </span>
+                                {(() => {
+                                  const isDone = Boolean(act.is_completed) || Boolean(progress && ['completed', 'practiced', 'viewed', 'reviewed'].includes(progress.status));
+                                  const isInProgress = Boolean(progress && ['in_progress', 'ready_to_submit', 'submitted', 'pending_review', 'needs_revision'].includes(progress.status));
+                                  return (
+                                    <>
+                                      <span className={`text-xs font-semibold ${isDone ? 'text-emerald-700' : isInProgress ? 'text-primary-600' : 'text-gray-400'}`}>
+                                        {!canOpen ? 'Chưa mở' : isDone ? '✓ Đã hoàn thành' : isInProgress ? 'Đang học' : ''}
+                                      </span>
+                                      <span className={`inline-flex items-center gap-1 text-sm font-bold ${canOpen ? "text-primary-600 group-hover:translate-x-1 transition-transform" : "text-gray-400"}`}>
+                                        {!canOpen ? 'Chưa mở' : isInProgress ? 'Tiếp tục' : isDone ? 'Xem lại' : 'Vào học'} {canOpen && <Play size={14} className="fill-current" />}
+                                      </span>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </Link>
                           );
@@ -403,7 +406,7 @@ export function CurriculumList() {
           })}
         </div>
       )}
-      {overview.data&&!overview.error&&<GroupLearningList groups={overview.data.groups}/>}
+      {overview.data&&!overview.error&&overview.data.groups.length>0&&<GroupLearningList groups={overview.data.groups}/>}
     </div>
   );
 }
