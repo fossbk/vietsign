@@ -27,7 +27,7 @@ function counts(rows){const statuses={};for(const r of rows)statuses[r.progress?
 function recommendation(practices,personal){
  const classChoices=practices.filter(p=>p.progress&&priority(p.progress)<99).sort((a,b)=>priority(a.progress)-priority(b.progress)||newest(a.progress,b.progress));
  if(classChoices.length){const p=classChoices[0];return {scope:'class',title:p.title,className:p.class_name,practiceId:p.practice_id,...p.progress};}
- const self=personal.filter(p=>['not_started','in_progress','ready_to_submit'].includes(p.progress.status)).sort((a,b)=>newest(a.progress,b.progress))[0];return self?{scope:'self_study',title:self.title,...self.progress}:null;
+ const self=personal.filter(p=>['not_started','in_progress','ready_to_submit'].includes(p.progress.status)).sort((a,b)=>priority(a.progress)-priority(b.progress)||newest(a.progress,b.progress))[0];return self?{scope:'self_study',title:self.title,...self.progress}:null;
 }
 async function overview(userId){
  const role=await access.role(userId);if(!role)c.fail('Tài khoản không còn hoạt động',403);
@@ -49,7 +49,7 @@ async function overview(userId){
   p.progress={...progress({attempt_id:'',version_id:p.version_id,snapshot:config,status:'open',is_preview:1,started_at:p.created_at},[],null),attemptId:null,href:`/curriculum/class-practice/${p.practice_id}`};
  }}
  const personal=[];for(const a of catalog){const current=currentAttempt(attempts.filter(t=>t.activity_id===a.activity_id&&!t.practice_id),[],[]);if(current&&(preview||!current.is_preview))personal.push({...a,progress:await toProgress(current)});}
- const activities=catalog.map(a=>{const assigned=practices.filter(p=>p.activity_id===a.activity_id&&p.progress).sort((a,b)=>priority(a.progress)-priority(b.progress)||newest(a.progress,b.progress)),own=personal.find(p=>p.activity_id===a.activity_id);return {activityId:a.activity_id,activityCode:a.activity_code,level:a.activity_level,lessonCode:a.activity_level==='T'?a.lesson_code:null,groupCode:a.group_code||null,title:a.title,attempted:attempts.some(t=>t.activity_id===a.activity_id),officialCompleted:official.has(a.activity_id),progress:assigned[0]?.progress||own?.progress||null};});
+ const activities=catalog.map(a=>{const assigned=practices.filter(p=>p.activity_id===a.activity_id&&p.progress).sort((a,b)=>priority(a.progress)-priority(b.progress)||newest(a.progress,b.progress)),own=personal.find(p=>p.activity_id===a.activity_id);return {activityId:a.activity_id,activityCode:a.activity_code,level:a.activity_level,lessonCode:a.activity_level==='T'?a.lesson_code:null,groupCode:a.group_code||null,title:a.title,attempted:attempts.some(t=>t.activity_id===a.activity_id&&(t.status==='finalized'||(answersById.get(t.attempt_id)?.length||0)>0)),officialCompleted:official.has(a.activity_id),progress:assigned[0]?.progress||own?.progress||null};});
  const lessons=[...new Set(catalog.filter(a=>a.activity_level==='T').map(a=>a.lesson_code))].map(code=>({lessonCode:code,...counts(activities.filter(a=>a.lessonCode===code))}));
  const groupList=m3?await groups.list(userId):[],groupSummary=groupList.map(g=>({...g,...counts(activities.filter(a=>a.groupCode===g.group_code))}));
  return {scope:'B1-B10',role,generatedAt:new Date().toISOString(),summary:counts(activities),lessons,groups:groupSummary,activities,practices,resume:recommendation(practices,personal)};

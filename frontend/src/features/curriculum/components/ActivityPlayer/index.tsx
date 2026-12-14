@@ -71,9 +71,7 @@ export function ActivityPlayer() {
   const prevActivity = currentIndex > 0 ? activities[currentIndex - 1] : null;
   const nextActivity = currentIndex >= 0 && currentIndex < activities.length - 1 ? activities[currentIndex + 1] : null;
 
-  const handleComplete = () => {
-    console.log(`Activity ${activityCode} completed!`);
-  };
+  const handleComplete = () => {};
 
   if (loading) {
     return (
@@ -118,7 +116,7 @@ export function ActivityPlayer() {
         activityCode={activityCode}
         activity={activity}
         onComplete={handleComplete}
-        nextHref={nextActivity ? `/curriculum/${lessonCode}/${nextActivity.activity_code}` : undefined}
+        nextHref={nextActivity ? `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}` : undefined}
         nextLabel={nextActivity ? "Hoạt động tiếp theo" : undefined}
         backHref="/curriculum"
         backLabel="Về danh sách bài học"
@@ -155,19 +153,19 @@ export function ActivityPlayer() {
         </div>
 
         {/* Prev / Next activity buttons in lesson */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
           {prevActivity && (
             <button
-              onClick={() => router.push(`/curriculum/${lessonCode}/${prevActivity.activity_code}`)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
+              onClick={() => router.push(`/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(prevActivity.activity_code)}`)}
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
             >
               <ArrowLeft size={14} /> Hoạt động trước
             </button>
           )}
           {nextActivity && (
             <button
-              onClick={() => router.push(`/curriculum/${lessonCode}/${nextActivity.activity_code}`)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors"
+              onClick={() => router.push(`/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`)}
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors"
             >
               Hoạt động sau <ArrowRight size={14} />
             </button>

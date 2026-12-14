@@ -113,13 +113,13 @@ class CurriculumModelClass extends Base {
 
   /** GET /curriculum/lessons/:lessonCode — chi tiết bài học kèm danh sách activity */
   getLessonByCode = async (lessonCode: string): Promise<CurriculumLesson> => {
-    const res = await this.apiGet(`/lessons/${lessonCode}`);
+    const res = await this.apiGet(`/lessons/${encodeURIComponent(lessonCode)}`);
     return unwrapResponse<CurriculumLesson>(res);
   };
 
   /** GET /curriculum/activities/:activityCode — chi tiết activity kèm media */
   getActivityByCode = async (activityCode: string): Promise<CurriculumActivity> => {
-    const res = await this.apiGet(`/activities/${activityCode}`);
+    const res = await this.apiGet(`/activities/${encodeURIComponent(activityCode)}`);
     return unwrapResponse<CurriculumActivity>(res);
   };
 

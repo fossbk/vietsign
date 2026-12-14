@@ -111,11 +111,27 @@ function presentations(config){const result=[];function collect(p){if(!p)return;
 function snapshot(config) {
     const result=structuredClone(config);const aliases=new Map();
     const id=(round,key)=>{const k=`${round}:${key}`;if(!aliases.has(k))aliases.set(k,randomUUID());return aliases.get(k);};
+    const roundOptionOrder=new Map();
     for(const t of result.tasks){
-        if(t.options){t.options=t.options.map(o=>({...o,id:id(t.roundId,o.id)}));t.correct=t.correct.map(k=>id(t.roundId,k));if(t.shuffle!==false)t.options=shuffled(t.options);}
+        if(t.options){
+            t.options=t.options.map(o=>({...o,id:id(t.roundId,o.id)}));t.correct=t.correct.map(k=>id(t.roundId,k));
+            if(result.game_type==='BucketDropGame'){
+                if(!roundOptionOrder.has(t.roundId))roundOptionOrder.set(t.roundId,t.shuffle!==false?shuffled(t.options).map(o=>o.id):t.options.map(o=>o.id));
+                const order=roundOptionOrder.get(t.roundId);
+                t.options=order.map(oid=>t.options.find(o=>o.id===oid)).filter(Boolean);
+            }else if(t.shuffle!==false)t.options=shuffled(t.options);
+        }
         if(t.kind==='memory')t.cards=shuffled(t.pairs.flatMap(p=>[{id:randomUUID(),pairId:p.id,presentation:p.left},{id:randomUUID(),pairId:p.id,presentation:p.right}]));
     }
-    for(const round of result.rounds)if(round.shuffleTasks) {const ordered=shuffled(result.tasks.filter(t=>t.roundId===round.id));let i=0;result.tasks=result.tasks.map(t=>t.roundId===round.id?ordered[i++]:t);}
+    for(const round of result.rounds){
+        if(round.shuffleTasks){const ordered=shuffled(result.tasks.filter(t=>t.roundId===round.id));let i=0;result.tasks=result.tasks.map(t=>t.roundId===round.id?ordered[i++]:t);}
+        const pairTasks=result.tasks.filter(t=>t.roundId===round.id&&t.kind==='pair');
+        if(pairTasks.length>=2&&pairTasks[0].options?.length===pairTasks.length){
+            let sharedOptions=pairTasks[0].shuffle!==false?shuffled(pairTasks[0].options):[...pairTasks[0].options];
+            if(pairTasks[0].shuffle!==false&&sharedOptions.every((o,idx)=>pairTasks[idx].correct[0]===o.id))sharedOptions=[...sharedOptions.slice(1),sharedOptions[0]];
+            for(const pt of pairTasks)pt.options=sharedOptions.map(o=>({...o}));
+        }
+    }
     return result;
 }
 function publicConfig(config,answers=[]){return {
@@ -159,7 +175,7 @@ function grade(config,task,input,answers=[]){
     const exhausted=!correct&&limit!==null&&tries>=limit+1;
     const feedback={...base,correct,terminal:correct||exhausted,exhausted,tries,eventKind:'answer',remainingTries:limit===null?null:Math.max(0,limit+1-tries),choiceIds:choices};
     if(task.kind==='sequence')feedback.lockedOptions=Object.fromEntries(choices.flatMap((id,i)=>id===task.correct[i]?[[i,id]]:[]));
-    if(exhausted||correct)feedback.correctOptionIds=task.kind==='choice'?task.correct:undefined;
+    if(exhausted||correct)feedback.correctOptionIds=['choice','pair','sequence'].includes(task.kind)?task.correct:undefined;
     if(!correct&&!exhausted)feedback.hint={replaySpeed:0.5,showHighlight:true};
     return feedback;
 }
