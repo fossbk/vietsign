@@ -26,6 +26,7 @@ import {GroupLearningList} from '../GroupLearning';
 import {ClassPracticeList} from '../ClassPracticeList';
 import {LearningOverviewPanel,LearningState,LearningCount,useLearningOverview} from '../LearningOverview';
 import {useCatalogMemory} from './catalogMemory';
+import {getCurriculumActivityIcon} from './activityIcons';
 
 const LEVELS = [
   { code: "L1", label: "Lớp 1", active: true },
@@ -321,6 +322,7 @@ export function CurriculumList() {
                             color: "bg-gray-50 text-gray-700 border-gray-200",
                           };
                           const TypeIcon = typeCfg.icon;
+                          const activityIcon = getCurriculumActivityIcon(act.activity_code, act.game_type, act.title);
 
                           const progress=overview.data?.activities.find(a=>a.activityId===act.activity_id)?.progress;
                           const isClassAssigned=Boolean(progress&&(progress.isResubmission||progress.status==='needs_revision'||overview.data?.practices.some(p=>p.activity_id===act.activity_id&&p.progress?.attemptId===progress.attemptId)));
@@ -344,12 +346,11 @@ export function CurriculumList() {
                                   : "bg-gray-50 border-gray-200 opacity-65 cursor-not-allowed"
                               }`}
                             >
-                              <div className="space-y-2">
+                              <div className="space-y-3">
                                 <div className="flex items-center justify-between gap-2">
                                   <span
                                     className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border ${typeCfg.color}`}
                                   >
-                                    <TypeIcon size={14} className="shrink-0" aria-hidden="true" />
                                     <span>{typeCfg.label}</span>
                                   </span>
                                   <span className="text-[11px] font-bold text-gray-400 shrink-0">
@@ -357,9 +358,28 @@ export function CurriculumList() {
                                   </span>
                                 </div>
 
-                                <h4 className={`font-bold text-gray-900 line-clamp-2 ${canOpen ? "group-hover:text-primary-600 transition-colors" : ""}`}>
-                                  {displayTitle}
-                                </h4>
+                                <div className="flex items-center gap-3.5">
+                                  {activityIcon ? (
+                                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-white shadow-xs transition-transform group-hover:scale-105">
+                                      <Image
+                                        unoptimized
+                                        width={56}
+                                        height={56}
+                                        src={activityIcon}
+                                        alt=""
+                                        aria-hidden="true"
+                                        className="h-full w-full object-contain mix-blend-multiply"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[2.5px] border-purple-500 bg-white text-purple-700 shadow-xs transition-transform group-hover:scale-105">
+                                      <TypeIcon size={24} aria-hidden="true" />
+                                    </div>
+                                  )}
+                                  <h4 className={`min-w-0 flex-1 font-bold text-gray-900 leading-snug line-clamp-3 ${canOpen ? "group-hover:text-primary-600 transition-colors" : ""}`}>
+                                    {displayTitle}
+                                  </h4>
+                                </div>
                               </div>
 
                               {progress&&<LearningState value={progress}/>}
