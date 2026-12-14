@@ -12,7 +12,7 @@ data:
   MINIO_PORT: "9000"
   MINIO_BUCKET_NAME: "vietsign"
   MINIO_USE_SSL: "false"
-  MINIO_PUBLIC_URL: "https://vietsign.ibme.edu.vn"
+  MINIO_PUBLIC_URL: "https://vietsign.emr.edu.vn"
   AI_MODEL3_BASE_URL: "http://m3-slr-infer.m3-slr.svc.cluster.local"   
   AI_MODEL_TIMEOUT_MS: "20000"
   AI_MAX_CONCURRENT_REQUESTS: "2"

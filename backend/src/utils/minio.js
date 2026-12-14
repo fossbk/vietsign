@@ -29,43 +29,86 @@ const minioClient = new Minio.Client({
 const bucketName = process.env.MINIO_BUCKET_NAME || "vietsign";
 const practiceBucketName = process.env.MINIO_PRACTICE_BUCKET_NAME || `${bucketName}-practice-private`;
 
-// Ensure bucket exists
-const initMinio = async () => {
-  try {
-    const exists = await minioClient.bucketExists(bucketName);
-    if (!exists) {
-      await minioClient.makeBucket(bucketName, "us-east-1");
-      console.log(`Bucket "${bucketName}" created successfully.`);
+const MANAGED_POLICY_SIDS = new Set([
+  "PublicRead",
+  "CurriculumPracticePrivate",
+  "ExamPracticePrivate",
+]);
 
-      // Set public policy for the bucket so we can access files via URL
-      const policy = {
-        Version: "2012-10-17",
-        Statement: [
-          {
-            Effect: "Allow",
-            Principal: { AWS: ["*"] },
-            Action: ["s3:GetObject"],
-            Resource: [`arn:aws:s3:::${bucketName}/*`],
-          },
-        ],
-      };
-      await minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
-      console.log(`Public policy set for bucket "${bucketName}".`);
+function matchesSingleValue(field, expected) {
+  return field === expected || (Array.isArray(field) && field.length === 1 && field[0] === expected);
+}
+
+function isLegacyPublicReadAllow(statement, bucket) {
+  if (!statement || statement.Effect !== "Allow" || statement.Condition) {
+    return false;
+  }
+  const principal = statement.Principal;
+  const isWildcardPrincipal =
+    principal === "*" || (principal && matchesSingleValue(principal.AWS, "*"));
+  return (
+    Boolean(isWildcardPrincipal) &&
+    matchesSingleValue(statement.Action, "s3:GetObject") &&
+    matchesSingleValue(statement.Resource, `arn:aws:s3:::${bucket}/*`)
+  );
+}
+
+// Ensure buckets and policies exist idempotently
+const initMinio = async ({
+  client = minioClient,
+  bucket = bucketName,
+  practiceBucket = practiceBucketName,
+} = {}) => {
+  try {
+    const exists = await client.bucketExists(bucket);
+    if (!exists) {
+      await client.makeBucket(bucket, "us-east-1");
+      console.log(`Bucket "${bucket}" created successfully.`);
     } else {
-      console.log(`Bucket "${bucketName}" already exists.`);
+      console.log(`Bucket "${bucket}" already exists.`);
     }
-    if (!(await minioClient.bucketExists(practiceBucketName))) await minioClient.makeBucket(practiceBucketName, 'us-east-1');
-    await minioClient.setBucketPolicy(practiceBucketName, '');
-    // Preserve public sample policy; deny anonymous reads of historical student clips.
-    const current = await minioClient.getBucketPolicy(bucketName).catch(e => {
-      if (e.code === 'NoSuchBucketPolicy') return '{"Version":"2012-10-17","Statement":[]}';
+    if (!(await client.bucketExists(practiceBucket))) {
+      await client.makeBucket(practiceBucket, "us-east-1");
+    }
+    await client.setBucketPolicy(practiceBucket, "");
+
+    // Ensure public read on vietsign while denying anonymous reads of private student/exam prefixes.
+    const current = await client.getBucketPolicy(bucket).catch((e) => {
+      if (e.code === "NoSuchBucketPolicy") {
+        return '{"Version":"2012-10-17","Statement":[]}';
+      }
       throw e;
     });
-    const policy = JSON.parse(current);
-    policy.Statement = (policy.Statement || []).filter(s => !['CurriculumPracticePrivate','ExamPracticePrivate'].includes(s.Sid));
-    policy.Statement.push({Sid:'CurriculumPracticePrivate',Effect:'Deny',Principal:{AWS:['*']},Action:['s3:GetObject'],Resource:[`arn:aws:s3:::${bucketName}/curriculum-practice/*`]});
-    policy.Statement.push({Sid:'ExamPracticePrivate',Effect:'Deny',Principal:{AWS:['*']},Action:['s3:GetObject'],Resource:[`arn:aws:s3:::${bucketName}/exam-practice/*`]});
-    await minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
+    const policy = current ? JSON.parse(current) : { Version: "2012-10-17", Statement: [] };
+    policy.Version = policy.Version || "2012-10-17";
+    const preserved = (policy.Statement || []).filter(
+      (s) => !MANAGED_POLICY_SIDS.has(s.Sid) && !isLegacyPublicReadAllow(s, bucket),
+    );
+    policy.Statement = [
+      ...preserved,
+      {
+        Sid: "PublicRead",
+        Effect: "Allow",
+        Principal: { AWS: ["*"] },
+        Action: ["s3:GetObject"],
+        Resource: [`arn:aws:s3:::${bucket}/*`],
+      },
+      {
+        Sid: "CurriculumPracticePrivate",
+        Effect: "Deny",
+        Principal: { AWS: ["*"] },
+        Action: ["s3:GetObject"],
+        Resource: [`arn:aws:s3:::${bucket}/curriculum-practice/*`],
+      },
+      {
+        Sid: "ExamPracticePrivate",
+        Effect: "Deny",
+        Principal: { AWS: ["*"] },
+        Action: ["s3:GetObject"],
+        Resource: [`arn:aws:s3:::${bucket}/exam-practice/*`],
+      },
+    ];
+    await client.setBucketPolicy(bucket, JSON.stringify(policy));
   } catch (error) {
     console.error("Error initializing MinIO:", error);
     throw error;
