@@ -64,7 +64,7 @@ export function CurriculumList() {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [detailErrors, setDetailErrors] = useState<Record<string,string>>({});
-  const [catalog, setCatalog] = useState<Array<{code:string;availableLessons:number}>>([]);
+  const [catalog, setCatalog] = useState<Array<{code:string;totalLessons:number;availableLessons:number}>>([]);
   useEffect(()=>{CurriculumModel.getCatalog().then(setCatalog).catch(()=>{});},[]);
 
   // Map of expanded lesson codes to show activity lists
@@ -174,15 +174,17 @@ export function CurriculumList() {
       <LearningOverviewPanel {...overview}/>
       {overview.data&&!overview.error&&['teacher','admin','super_admin'].includes(overview.data.role)&&<Link href="/curriculum/editor" className="inline-block min-h-11 py-3 font-bold text-primary-700 hover:text-primary-800 underline">Biên tập chương trình nháp</Link>}
       {overview.data&&!overview.error&&<ClassPracticeList items={overview.data.practices} student={overview.data.role==='student'}/>}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         {LEVELS.map((lvl) => {
           const isSelected = selectedLevel === lvl.code;
-          const hasReady = !!catalog.find(c=>c.code===lvl.code)?.availableLessons;
+          const cat = catalog.find(c => c.code === lvl.code);
+          const hasReady = (cat?.availableLessons ?? 0) > 0;
+          const hasDraft = !hasReady && (cat?.totalLessons ?? 0) > 0;
           return (
             <button
               key={lvl.code}
               onClick={() => setSelectedLevel(lvl.code)}
-              className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-base whitespace-nowrap transition-all select-none focus-visible:outline-2 focus-visible:outline-primary-600 ${
+              className={`flex items-center gap-2 px-5 py-3 rounded-2xl font-black text-base whitespace-nowrap transition-all select-none focus-visible:outline-2 focus-visible:outline-primary-600 ${
                 isSelected
                   ? "bg-primary-600 text-white shadow-lg shadow-primary-200 ring-2 ring-primary-200"
                   : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
@@ -191,8 +193,12 @@ export function CurriculumList() {
               <Layers size={18} />
               {lvl.label}
               {!hasReady && (
-                <span className={`text-[10px] px-2 py-0.5 rounded-full ml-1 ${isSelected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"}`}>
-                  Sắp mở
+                <span className={`text-[10px] px-2 py-0.5 rounded-full ml-1 ${
+                  hasDraft
+                    ? isSelected ? "bg-amber-400/30 text-white" : "bg-amber-100 text-amber-800"
+                    : isSelected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                }`}>
+                  {hasDraft ? "Đang biên soạn" : "Sắp mở"}
                 </span>
               )}
             </button>
@@ -201,7 +207,7 @@ export function CurriculumList() {
       </div>
 
       {/* Topics Filter */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         {TOPICS.map((topic) => {
           const isSelected = selectedTopic === topic.code;
           return (
@@ -255,7 +261,7 @@ export function CurriculumList() {
                   onClick={() => handleToggleLesson(lesson.lesson_code)}
                   className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer select-none hover:bg-gray-50/50 transition-colors"
                 >
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black text-primary-600 uppercase tracking-wider bg-primary-50 px-2.5 py-1 rounded-lg">
                         {lesson.lesson_code}
@@ -267,13 +273,18 @@ export function CurriculumList() {
                     <h3 className="text-xl md:text-2xl font-black text-gray-900">
                       {lesson.title}
                     </h3>
-                    {lesson.description && (
-                      <p className="text-gray-500 text-sm">{lesson.description}</p>
-                    )}
+                    {(() => {
+                      const rawDesc = (lesson.description || "").trim();
+                      const cleanTitle = (lesson.title || "").trim();
+                      const trimmed = rawDesc.startsWith(cleanTitle)
+                        ? rawDesc.slice(cleanTitle.length).replace(/^[\s:–—-]+/, "").trim()
+                        : rawDesc;
+                      return trimmed ? <p className="text-gray-500 text-sm">{trimmed}</p> : null;
+                    })()}
                   </div>
 
-                  <div className="flex items-center gap-4 self-end md:self-auto">
-                    <div className="text-right">
+                  <div className="flex shrink-0 flex-wrap items-center gap-4 self-end md:self-auto">
+                    <div className="text-right whitespace-nowrap">
                       <span className="text-xs text-gray-400 font-bold uppercase">Hoạt động</span>
                       <div className="text-base font-black text-gray-800">
                         {lesson.published_activities ?? 0}/{lesson.total_activities ?? 0} sẵn sàng
@@ -281,7 +292,7 @@ export function CurriculumList() {
                     </div>
 
                     {overview.data?.lessons.find(p=>p.lessonCode===lesson.lesson_code)&&<LearningCount value={overview.data.lessons.find(p=>p.lessonCode===lesson.lesson_code)!} compact/>}
-                    <div className="w-10 h-10 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-600">
+                    <div className="w-10 h-10 shrink-0 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-600">
                       {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
                     </div>
                   </div>
@@ -312,30 +323,42 @@ export function CurriculumList() {
                           const TypeIcon = typeCfg.icon;
 
                           const progress=overview.data?.activities.find(a=>a.activityId===act.activity_id)?.progress;
-                          const disabled=!progress&&act.readiness!=='ready'&&!act.can_preview;
+                          const isClassAssigned=Boolean(progress&&(progress.isResubmission||progress.status==='needs_revision'||overview.data?.practices.some(p=>p.activity_id===act.activity_id&&p.progress?.attemptId===progress.attemptId)));
+                          const canPlay=act.readiness==='ready'||Boolean(act.can_preview);
+                          const canOpen=Boolean(isClassAssigned&&progress?.href)||canPlay;
+                          const targetHref=isClassAssigned&&progress?.href
+                            ? progress.href
+                            : canPlay
+                              ? `/curriculum/${encodeURIComponent(lesson.lesson_code)}/${encodeURIComponent(act.activity_code)}`
+                              : '#';
+                          const displayTitle=act.title.replace(/^(\d+)\.\s*/, '$1. ').replace(/\s{2,}/g, ' ').trim();
                           return (
                             <Link
                               key={act.activity_code}
-                              href={progress?.href||(act.readiness==='ready'||act.can_preview?`/curriculum/${lesson.lesson_code}/${act.activity_code}`:'#')}
-                              aria-disabled={disabled}
-                              onClick={event=>{if(disabled)event.preventDefault();}}
-                              className={`group p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 focus-visible:outline-2 focus-visible:outline-primary-600 ${disabled ? 'bg-gray-50 border-gray-200 opacity-65 cursor-not-allowed' : 'bg-white border-gray-200/70 hover:border-primary-500 hover:shadow-lg'}`}
+                              href={targetHref}
+                              aria-disabled={!canOpen}
+                              onClick={event=>{if(!canOpen)event.preventDefault();}}
+                              className={`group p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 focus-visible:outline-2 focus-visible:outline-primary-600 ${
+                                canOpen
+                                  ? "bg-white border-gray-200/70 hover:border-primary-500 hover:shadow-lg"
+                                  : "bg-gray-50 border-gray-200 opacity-65 cursor-not-allowed"
+                              }`}
                             >
                               <div className="space-y-2">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-2">
                                   <span
                                     className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border ${typeCfg.color}`}
                                   >
                                     <TypeIcon size={14} className="shrink-0" aria-hidden="true" />
                                     <span>{typeCfg.label}</span>
                                   </span>
-                                  <span className="text-[11px] font-bold text-gray-400">
+                                  <span className="text-[11px] font-bold text-gray-400 shrink-0">
                                     {act.activity_code}
                                   </span>
                                 </div>
 
-                                <h4 className={`font-bold text-gray-900 line-clamp-2 ${disabled ? '' : 'group-hover:text-primary-600 transition-colors'}`}>
-                                  {act.title}
+                                <h4 className={`font-bold text-gray-900 line-clamp-2 ${canOpen ? "group-hover:text-primary-600 transition-colors" : ""}`}>
+                                  {displayTitle}
                                 </h4>
                               </div>
 
@@ -344,8 +367,8 @@ export function CurriculumList() {
                                 <span className={`text-xs font-semibold ${act.is_completed ? 'text-emerald-700' : act.readiness==='ready' ? 'text-emerald-600' : 'text-amber-700'}`}>
                                   {act.is_completed?'Đã đạt':act.readiness==='ready'?'Sẵn sàng':'Đang biên soạn'}
                                 </span>
-                                <span className={`inline-flex items-center gap-1 text-sm font-bold ${disabled ? 'text-gray-400' : 'text-primary-600 group-hover:translate-x-1 transition-transform'}`}>
-                                  {progress?'Mở lượt đã lưu':act.readiness==='ready'?'Vào học':act.can_preview?'Xem thử':'Chưa mở'} {!disabled && <Play size={14} className="fill-current" />}
+                                <span className={`inline-flex items-center gap-1 text-sm font-bold ${canOpen ? "text-primary-600 group-hover:translate-x-1 transition-transform" : "text-gray-400"}`}>
+                                  {!canOpen?'Chưa mở':progress?'Mở lượt đã lưu':act.readiness==='ready'?'Vào học':'Xem thử'} {canOpen && <Play size={14} className="fill-current" />}
                                 </span>
                               </div>
                             </Link>

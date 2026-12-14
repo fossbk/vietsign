@@ -100,6 +100,8 @@ async function start(userId, activityId, payload, classContext=null) {
         if (classPractice) config = await require('./curriculumGroup.service').scopedConfig(conn, classPractice.practice_id, config);
         // Navigation is a server-owned preview capability, never inherited from stored content.
         const attemptConfig = { ...config };
+        if (!attemptConfig.title && activity.title) attemptConfig.title = activity.title;
+        if (attemptConfig.instruction == null && activity.instruction != null) attemptConfig.instruction = activity.instruction;
         delete attemptConfig.previewNavigation;
         if (preview && !classPractice && config.runtime_version === 2 && ['G3A', 'G3B', 'G4C'].includes(config.sourcePackage?.phase))
             attemptConfig.previewNavigation = true;

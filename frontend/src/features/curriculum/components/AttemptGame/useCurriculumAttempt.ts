@@ -8,7 +8,8 @@ import {readDraft,hasLocalRecordingDraft} from './recordingDrafts';
 
 interface Saved {requestId:string;attemptId?:string;pending?:AttemptEvent;finalize?:string}
 function read(key:string):Saved|null {try {const s=JSON.parse(sessionStorage.getItem(key)||'null');return s&&typeof s.requestId==='string'?s:null;}catch{return null;}}
-function owner(){return String(JSON.parse(localStorage.getItem('user')||'null')?.user_id||JSON.parse(localStorage.getItem('user')||'null')?.id||'session');}
+function owner(){try{const u=JSON.parse(localStorage.getItem('user')||'null');return String(u?.user_id||u?.id||'session');}catch{return 'session';}}
+function safeSetItem(k:string,v:string){try{sessionStorage.setItem(k,v);}catch{/* ignore storage quota/privacy restrictions */}}
 export const errorMessage=(e:unknown)=>{const x=e as {response?:{data?:{message?:string};status?:number};message?:string};return x.response?.data?.message||x.message||'Không kết nối được. Hãy thử lại thao tác.';};
 const permanent=(e:unknown)=>[400,403,404,409,422].includes((e as {response?:{status:number}}).response?.status||0);
 export function taskDone(attempt:CurriculumAttempt,task:AttemptTask){
@@ -35,10 +36,13 @@ export function useCurriculumAttempt({activityCode,activity,classPracticeId,init
    let previous=read(storageKey);const id=initialAttemptId||previous?.attemptId;
    if(id){const saved=read(canonical(account,id));if(saved)previous=saved;else for(const k of Object.keys(sessionStorage).filter(k=>k.startsWith(`curriculum:g1:${account}:`))){const old=read(k);if(old?.attemptId===id&&(old.pending||old.finalize)){previous=old;break;}}}
    let state:Saved=(!fresh&&previous)||{requestId:crypto.randomUUID(),...(initialAttemptId?{attemptId:initialAttemptId}:{})};
-   const save=()=>{sessionStorage.setItem(storageKey,JSON.stringify(state));if(state.attemptId)sessionStorage.setItem(canonical(account,state.attemptId),JSON.stringify(state));};save();
+   const save=()=>{safeSetItem(storageKey,JSON.stringify(state));if(state.attemptId)safeSetItem(canonical(account,state.attemptId),JSON.stringify(state));};save();
    let known:CurriculumAttempt|null=null;
    if(!fresh&&!initialAttemptId&&!state.pending&&!state.finalize){
-    if(state.attemptId)known=await Model.getAttempt(state.attemptId);
+    if(state.attemptId){
+     try{known=await Model.getAttempt(state.attemptId);}
+     catch(e){const status=(e as {response?:{status?:number}})?.response?.status;if(status===403||status===404){delete state.attemptId;save();}else throw e;}
+    }
     const practice=classPracticeId||known?.review?.practiceId;
     const keep=known&&(!practice||await hasLocalRecordingDraft(known));
     const resumed=keep?known:practice?await LearningModel.currentPractice(practice):await Model.getCurrentAttempt(meta!.activity_id);
@@ -59,7 +63,7 @@ export function useCurriculumAttempt({activityCode,activity,classPracticeId,init
  useEffect(()=>{const requests=generation;void load();return()=>{requests.current++;};},[load]);
  const operate=async<T,>(fn:(state:Saved,save:()=>void)=>Promise<T>):Promise<T|undefined>=>{
   if(lock.current||!attempt)return;lock.current=true;setBusy(true);setError('');const run=generation.current,storageKey=key.current;
-  const state=currentState(),account=user.current,save=()=>{sessionStorage.setItem(storageKey,JSON.stringify(state));if(state?.attemptId)sessionStorage.setItem(canonical(account,state.attemptId),JSON.stringify(state));};
+  const state=currentState(),account=user.current,save=()=>{safeSetItem(storageKey,JSON.stringify(state));if(state?.attemptId)safeSetItem(canonical(account,state.attemptId),JSON.stringify(state));};
   try{
    if(owner()!==user.current)throw new Error('Tài khoản đã thay đổi. Hãy tải lại trang.');
    if(!state||state.attemptId!==attempt.attemptId)throw new Error('Phiên lưu đã thay đổi. Hãy tải lại trang.');

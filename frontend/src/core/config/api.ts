@@ -122,6 +122,16 @@ export const buildUrl = (endpoint: string): string => {
   return `${API_BASE_URL}${endpoint}`;
 };
 
+// Resolve a backend-returned path while preserving any API base path prefix (e.g. /user-service)
+export const resolveApiUrl = (endpoint: string): string => {
+  if (/^https?:\/\//i.test(endpoint)) {
+    return endpoint;
+  }
+  const base = getAPIBaseURL().replace(/\/+$/, "");
+  const path = endpoint.replace(/^\/+/, "");
+  return `${base}/${path}`;
+};
+
 // Check if using local backend
 export const isLocalBackend = (): boolean => {
   return API_BASE_URL.includes("localhost");

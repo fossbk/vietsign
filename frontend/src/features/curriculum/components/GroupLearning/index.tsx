@@ -13,7 +13,7 @@ export function GroupLearningDetail({groupCode}:{groupCode:string}){
  const [group,setGroup]=useState<CurriculumGroupDetail|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[preview,setPreview]=useState(false);
  useEffect(()=>{let active=true;void Model.getGroup(groupCode).then(r=>{if(active)setGroup(r);}).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};},[groupCode]);
  const variant=group?.variants.find(v=>v.activityCode===selected);
- return <main className="mx-auto max-w-5xl space-y-5 p-4"><Link href="/curriculum" className="underline">Về chương trình ký hiệu</Link><h1 className="text-2xl font-bold">{group?.title||'Câu và hội thoại theo nhóm'}</h1>{error&&<p role="alert">{error}</p>}{!group&&!error&&<p role="status">Đang tải nội dung…</p>}{group&&<>
+ return <div className="mx-auto max-w-5xl space-y-5 p-4"><Link href="/curriculum" className="underline">Về chương trình ký hiệu</Link><h1 className="text-2xl font-bold">{group?.title||'Câu và hội thoại theo nhóm'}</h1>{error&&<p role="alert">{error}</p>}{!group&&!error&&<p role="status">Đang tải nội dung…</p>}{group&&<>
   <p role="note">F: câu; G/H: hội thoại. Các phương án nguồn và đề xuất giữ riêng, chưa có phương án chính thức. Chọn phương án để đối chiếu; giao thử cho lớp tại trang nhận xét.</p>
   <label className="block font-bold">Phương án nháp<select aria-label="Phương án nháp" value={selected} onChange={e=>{setSelected(e.target.value);setPreview(false);}} className="mt-2 min-h-11 w-full rounded border p-3"><option value="">Chọn phương án để đối chiếu</option>{group.variants.map(v=><option key={v.activityCode} value={v.activityCode}>{v.title}{v.assignable?'':' · Chỉ xem để duyệt'}</option>)}</select></label>
   {variant&&<section key={variant.activityCode} className="space-y-4"><p>Phiên bản {variant.versionId} · {variant.assignable?'Có thể giao thử ở trạng thái nháp':'Chưa đủ điều kiện giao thực hành'}</p><CompoundLearning content={variant.source}/>
@@ -23,5 +23,5 @@ export function GroupLearningDetail({groupCode}:{groupCode:string}){
    <Link href="/grading/curriculum" className="block min-h-11 py-3 underline">Giao thực hành nháp cho lớp</Link>
   </section>}
  </>}
- </main>;
+ </div>;
 }

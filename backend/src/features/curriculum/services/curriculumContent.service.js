@@ -24,8 +24,13 @@ function adaptLegacy(activity, media) {
                 correct: q.options.filter(o => o.isCorrect === true).map(o => String(o.id)) }));
             break;
         case 'BucketDropGame':
-            tasks = (c.items || []).map((i, n) => ({ id: `b${n}`, kind: 'choice', prompt: items[i.mediaIndex ?? n]?.prompt,
-                options: (c.buckets || []).map(b => ({ id: String(b.id), presentation: display('text', b.label) })), correct: [String(i.targetBucketId)] }));
+            tasks = (c.items || []).map((i, n) => {
+                const itemLabel = String(i.label || items[i.mediaIndex ?? n]?.label || '');
+                const basePrompt = items[i.mediaIndex ?? n]?.prompt;
+                const prompt = basePrompt ? { ...basePrompt, ...(itemLabel && !basePrompt.label ? { label: itemLabel } : {}) } : display('text', itemLabel);
+                return { id: `b${n}`, kind: 'choice', label: itemLabel, prompt,
+                    options: (c.buckets || []).map(b => ({ id: String(b.id), presentation: display('text', b.label) })), correct: [String(i.targetBucketId)] };
+            });
             break;
         case 'SequenceOrderGame':
             tasks = [{ id: 'sequence', kind: 'sequence', prompt: display('text', 'Sắp xếp theo thứ tự'), options: items.map(option), correct: items.map(i => i.id), fixedSlots: c.fixedSlots || [] }];
@@ -34,7 +39,7 @@ function adaptLegacy(activity, media) {
             tasks = items.map(i => ({ id: i.id, kind: activity.game_type === 'FlipCardViewer' ? 'view' : activity.game_type === 'VideoPracticeRecorder' ? 'recording' : 'pair',
                 prompt: i.prompt, label: i.label, ...(!['FlipCardViewer', 'VideoPracticeRecorder'].includes(activity.game_type) ? { options: items.map(option), correct: [i.id] } : {}) }));
     }
-    return require('./curriculumRounds.service').fromLegacy({ runtime_version: 1, game_type: activity.game_type, tasks,
+    return require('./curriculumRounds.service').fromLegacy({ runtime_version: 1, game_type: activity.game_type, title: activity.title, instruction: activity.instruction, tasks,
         policy: { completion: 'all_correct', pass_score: null, star_thresholds: null, max_retries: null, ai_enabled: false }, legacy: true });
 }
 function validate(config, published = false) {
