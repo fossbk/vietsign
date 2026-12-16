@@ -245,7 +245,7 @@ const callModelApi = async (file) => {
 
   const callModelApiOnce = async () => {
     const modelBaseUrl =
-      process.env.AI_MODEL_BASE_URL || "https://vietsign.ibme.edu.vn/vsl-api";
+      process.env.AI_MODEL_BASE_URL || "https://vietsign.emr.edu.vn/vsl-api";
     const endpoint = `${modelBaseUrl.replace(/\/$/, "")}/predict`;
     const timeoutMs = Number(process.env.AI_MODEL_TIMEOUT_MS || 20000);
 
@@ -267,6 +267,14 @@ const callModelApi = async (file) => {
           signal: controller.signal,
         });
       } catch (fetchError) {
+        const causeDetail =
+          fetchError?.cause?.code ||
+          fetchError?.cause?.message ||
+          fetchError?.message ||
+          String(fetchError);
+        console.error(
+          `AI model1 fetch failed (${endpoint}): ${fetchError?.name || "Error"} - ${causeDetail}`,
+        );
         const err = new Error(
           fetchError?.name === "AbortError"
             ? "AI model request timed out"
@@ -530,6 +538,14 @@ const postToModel3 = async ({ endpoint, timeoutMs, fileBuffer, fileMimetype, fil
         signal: controller.signal,
       });
     } catch (fetchError) {
+      const causeDetail =
+        fetchError?.cause?.code ||
+        fetchError?.cause?.message ||
+        fetchError?.message ||
+        String(fetchError);
+      console.error(
+        `AI model3 fetch failed (${endpoint}): ${fetchError?.name || "Error"} - ${causeDetail}`,
+      );
       const err = new Error(
         fetchError?.name === "AbortError"
           ? "Model3 request timed out"

@@ -10,7 +10,7 @@ const specs = {
   },
   servers: [
     {
-      url: "https://vietsign.ibme.edu.vn/user-service",
+      url: "https://vietsign.emr.edu.vn/user-service",
       description: "Production Server",
     },
     {
