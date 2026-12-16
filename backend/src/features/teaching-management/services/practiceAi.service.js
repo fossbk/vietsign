@@ -65,7 +65,7 @@ async function predict(job, signal) {
     buffer=await convertToMp4(buffer,name,{ signal }); mime='video/mp4'; name='practice.mp4';
   }
   signal.throwIfAborted();
-  const base=job.model_code==='model3' ? process.env.AI_MODEL3_BASE_URL || 'http://localhost:30081' : process.env.AI_MODEL_BASE_URL || 'https://vietsign.ibme.edu.vn/vsl-api';
+  const base=job.model_code==='model3' ? process.env.AI_MODEL3_BASE_URL || 'http://localhost:30081' : process.env.AI_MODEL_BASE_URL || 'https://vietsign.emr.edu.vn/vsl-api';
   const form=new FormData(); form.append('file',new Blob([buffer],{ type:mime }),name);
   const response=await fetch(`${base.replace(/\/$/,'')}/predict${job.model_code==='model3' ? '?top_k=5':''}`,{ method:'POST',body:form,signal });
   if (!response.ok) { await response.body?.cancel(); throw failure('AI_UPSTREAM_ERROR'); }

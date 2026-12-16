@@ -38,10 +38,9 @@ services:
       MINIO_SECRET_KEY: vulinh3122001
       MINIO_BUCKET_NAME: vietsign
       MINIO_USE_SSL: "false"
-      AI_MODEL_BASE_URL: https://vietsign.ibme.edu.vn/vsl-api
-      # Local Docker default: call model3 running on host machine port 30081.
-      # You can override by exporting AI_MODEL3_BASE_URL before docker compose up.
-      AI_MODEL3_BASE_URL: ${AI_MODEL3_BASE_URL:-https://vietsign.ibme.edu.vn/m3-api}
+      AI_MODEL_BASE_URL: ${AI_MODEL_BASE_URL:-https://vietsign.emr.edu.vn/vsl-api}
+      # Local Docker default: call model3 via production proxy or override before docker compose up.
+      AI_MODEL3_BASE_URL: ${AI_MODEL3_BASE_URL:-https://vietsign.emr.edu.vn/m3-api}
       AI_MODEL_TIMEOUT_MS: 20000
       AI_MODEL_RETRY_COUNT: 1
       AI_MODEL_RETRY_DELAY_MS: 250
