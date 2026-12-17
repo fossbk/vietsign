@@ -3,8 +3,17 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Loader2, AlertCircle } from "lucide-react";
-import CurriculumModel, { CurriculumActivity, CurriculumLesson } from "@/domain/entities/Curriculum";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Home,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
+import CurriculumModel, {
+  CurriculumActivity,
+  CurriculumLesson,
+} from "@/domain/entities/Curriculum";
 import type { AttemptGameProps } from "../AttemptGame";
 import {
   FlipCardViewer,
@@ -16,6 +25,7 @@ import {
   SequenceOrderGame,
   VideoPracticeRecorder,
 } from "../index";
+import { curBtnPrimary, curBtnSecondary } from "../curriculumTheme";
 
 const GAME_COMPONENTS: Record<string, React.ComponentType<AttemptGameProps>> = {
   FlipCardViewer,
@@ -49,7 +59,9 @@ export function ActivityPlayer() {
 
     Promise.all([
       CurriculumModel.getActivityByCode(activityCode),
-      lessonCode ? CurriculumModel.getLessonByCode(lessonCode) : Promise.resolve(null),
+      lessonCode
+        ? CurriculumModel.getLessonByCode(lessonCode)
+        : Promise.resolve(null),
     ])
       .then(([actData, lessonData]) => {
         if (!active) return;
@@ -58,41 +70,59 @@ export function ActivityPlayer() {
       })
       .catch((err) => {
         if (!active) return;
-        const msg = err?.response?.data?.message || err?.message || "Không tải được hoạt động.";
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          "Không tải được hoạt động.";
         setError(msg);
       })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [activityCode, lessonCode]);
 
-  // Find previous and next activities in the same lesson
   const activities = lesson?.activities || [];
-  const currentIndex = activities.findIndex((a) => a.activity_code === activityCode);
+  const currentIndex = activities.findIndex(
+    (a) => a.activity_code === activityCode,
+  );
   const prevActivity = currentIndex > 0 ? activities[currentIndex - 1] : null;
-  const nextActivity = currentIndex >= 0 && currentIndex < activities.length - 1 ? activities[currentIndex + 1] : null;
+  const nextActivity =
+    currentIndex >= 0 && currentIndex < activities.length - 1
+      ? activities[currentIndex + 1]
+      : null;
 
   const handleComplete = () => {};
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <Loader2 className="animate-spin text-primary-600" size={48} />
-        <p className="text-gray-500 font-medium text-lg">Đang tải hoạt động học tập...</p>
+      <div className="curriculum-scope flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <Loader2 className="animate-spin text-[#125a9f]" size={48} />
+        <p className="text-lg font-extrabold text-[#3d526a]">
+          Đang tải hoạt động học tập...
+        </p>
       </div>
     );
   }
 
   if (error || !activity) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-6">
-        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center">
-          <AlertCircle size={40} className="text-red-500" />
+      <div className="curriculum-scope flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#fff0f1]">
+          <AlertCircle size={40} className="text-[#be3545]" />
         </div>
-        <h2 className="text-xl font-bold text-gray-800">Không tìm thấy hoạt động</h2>
-        <p className="text-gray-500">{error || "Mã hoạt động không hợp lệ hoặc đã bị gỡ bỏ."}</p>
+        <h2 className="text-xl font-black text-[#103458]">
+          Không tìm thấy hoạt động
+        </h2>
+        <p className="text-sm font-semibold text-[#3d526a]">
+          {error || "Mã hoạt động không hợp lệ hoặc đã bị gỡ bỏ."}
+        </p>
         <button
+          type="button"
           onClick={() => router.push("/curriculum")}
-          className="mt-2 px-6 py-3 bg-primary-600 text-white rounded-xl font-bold hover:bg-primary-700 transition-colors text-lg"
+          className={curBtnPrimary}
         >
           Quay lại danh mục bài học
         </button>
@@ -100,13 +130,13 @@ export function ActivityPlayer() {
     );
   }
 
-  // Render game component dynamically
   const renderGame = () => {
     const GameComponent = GAME_COMPONENTS[activity.game_type];
     if (!GameComponent) {
       return (
-        <div className="p-8 text-center text-gray-500 bg-white rounded-3xl border">
-          Hoạt động này thuộc loại trò chơi chưa hỗ trợ: <b>{activity.game_type}</b>
+        <div className="rounded-[22px] border-2 border-[#c8d9e9] bg-white p-8 text-center font-bold text-[#3d526a]">
+          Hoạt động này thuộc loại trò chơi chưa hỗ trợ:{" "}
+          <b>{activity.game_type}</b>
         </div>
       );
     }
@@ -116,7 +146,13 @@ export function ActivityPlayer() {
         activityCode={activityCode}
         activity={activity}
         onComplete={handleComplete}
-        nextHref={nextActivity ? `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}` : undefined}
+        activityOrder={currentIndex >= 0 ? currentIndex + 1 : undefined}
+        totalActivities={activities.length || undefined}
+        nextHref={
+          nextActivity
+            ? `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`
+            : undefined
+        }
         nextLabel={nextActivity ? "Hoạt động tiếp theo" : undefined}
         backHref="/curriculum"
         backLabel="Về danh sách bài học"
@@ -125,57 +161,73 @@ export function ActivityPlayer() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
-      {/* Breadcrumbs & Navigation bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-        <div className="flex min-w-0 items-start gap-3 sm:items-center">
-          <button
-            onClick={() => router.push("/curriculum")}
-            className="shrink-0 p-2 hover:bg-gray-100 rounded-xl transition-colors border border-gray-200"
-            aria-label="Quay lại danh sách"
-          >
-            <ArrowLeft size={20} className="text-gray-600" />
-          </button>
+    <div className="curriculum-scope mx-auto max-w-5xl p-3 sm:p-5 md:p-6">
+      <div className="space-y-5 rounded-[28px] border border-[#d6e5f3] bg-[#edf5fc] p-3 sm:p-5 md:p-6">
+        {/* Demo-inspired Topbar: Home "Bài học" button + Breadcrumbs + Prev/Next */}
+        <div className="flex flex-col justify-between gap-3 rounded-[18px] border-2 border-[#c8d9e9] bg-white px-3.5 py-3 shadow-sm sm:flex-row sm:items-center sm:px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push("/curriculum")}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[12px] border-2 border-[#c8d9e9] bg-white px-3 text-sm font-black text-[#103458] shadow-[0_2px_0_#d5e5f3] transition-colors hover:border-[#125a9f] hover:bg-[#e5f1ff]"
+              aria-label="Quay lại danh sách"
+            >
+              <Home size={18} className="text-[#125a9f]" aria-hidden="true" />
+              <span className="hidden sm:inline">Bài học</span>
+            </button>
 
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-            <Link href="/curriculum" className="text-gray-500 hover:text-primary-600 font-medium">
-              Chương trình
-            </Link>
-            <span className="text-gray-300">/</span>
-            <span className="text-gray-500 font-medium truncate max-w-[160px] md:max-w-none">
-              {lesson?.title || lessonCode}
-            </span>
-            <span className="text-gray-300">/</span>
-            <span className="text-primary-600 font-bold truncate max-w-[200px] md:max-w-md">
-              {activity.title}
-            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-bold sm:text-sm">
+              <Link
+                href="/curriculum"
+                className="text-[#3d526a] hover:text-[#125a9f]"
+              >
+                Chương trình
+              </Link>
+              <span className="text-[#9bb8d6]">/</span>
+              <span className="max-w-[140px] truncate text-[#3d526a] md:max-w-none">
+                {lesson?.title || lessonCode}
+              </span>
+              <span className="text-[#9bb8d6]">/</span>
+              <span className="max-w-[200px] truncate font-black text-[#125a9f] md:max-w-md">
+                {activity.title}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-auto">
+            {prevActivity && (
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(prevActivity.activity_code)}`,
+                  )
+                }
+                className={`${curBtnSecondary} !min-h-10 whitespace-nowrap !px-3 !py-1.5 !text-xs`}
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+                <span>Hoạt động trước</span>
+              </button>
+            )}
+            {nextActivity && (
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`,
+                  )
+                }
+                className={`${curBtnPrimary} !min-h-10 whitespace-nowrap !px-3 !py-1.5 !text-xs`}
+              >
+                <span>Hoạt động sau</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Prev / Next activity buttons in lesson */}
-        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-          {prevActivity && (
-            <button
-              onClick={() => router.push(`/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(prevActivity.activity_code)}`)}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
-            >
-              <ArrowLeft size={14} /> Hoạt động trước
-            </button>
-          )}
-          {nextActivity && (
-            <button
-              onClick={() => router.push(`/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`)}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors"
-            >
-              Hoạt động sau <ArrowRight size={14} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Main Game Container */}
-      <div className="bg-gradient-to-b from-gray-50/50 to-white rounded-3xl p-2 md:p-6">
-        {renderGame()}
+        {/* Main Game Stage */}
+        <div>{renderGame()}</div>
       </div>
     </div>
   );
