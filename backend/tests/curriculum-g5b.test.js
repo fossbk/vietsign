@@ -11,3 +11,8 @@ test('G5B raw JSON cannot store object-valued titles/instructions or ambiguous h
  const context=structuredClone(ctx);context.items.push({item_id:'CI-other-a',label:'A',sense:'another meaning',approval_status:'draft'});context.assets.push({asset_id:4,item_id:'CI-other-a',role:'illustration',playable_url:'/other.png',verification_status:'verified'});
  const result=await v.inspect(config,{config,bindings:{'/tasks/0/prompt':4}},context);assert.equal(result.validation.validDraft,false);assert.equal(result.slots.find(s=>s.path==='/tasks/0/prompt').choices.length,0);
 });
+test('G5B unbinding an asset prunes its asset_id from candidate.asset_ids',async()=>{
+ const r=await v.inspect(base,{config:base,bindings:{'/tasks/0/prompt':null}},ctx);
+ assert.equal(r.validation.validDraft,true);
+ assert.deepEqual(r.candidate.asset_ids,[]);
+});

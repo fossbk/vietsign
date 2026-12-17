@@ -1,52 +1,24 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { Button, Form, Input, message } from "antd";
 import { AlertCircle, CheckCircle } from "lucide-react";
 import Auth from "@/domain/entities/Auth";
-import Loader from "@/shared/components/ui/Loader";
-import { supabase } from "@/core/lib/supabaseClient";
+import { useDispatch } from "react-redux";
+import { logout } from "@/core/store/slices/adminSlice";
 
 export const ResetPassword: React.FC = () => {
   const [form] = Form.useForm();
-  const router = useRouter();
+  const dispatch = useDispatch();
   const searchParams = useSearchParams();
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState("checking"); // checking, success, error, ready
-
-  useEffect(() => {
-    const initializeResetFlow = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session) {
-        setStatus("ready");
-        return;
-      }
-      const queryParam = new URLSearchParams(window.location.search);
-      const code = queryParam.get("code");
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) {
-          setError(error.message);
-          setStatus("error");
-          return;
-        } else {
-          setStatus("ready");
-        }
-      } else {
-        setStatus("error");
-      }
-    };
-
-    initializeResetFlow();
-  }, []);
+  const token = searchParams.get('token') || '';
+  const status = /^[a-f0-9]{64}$/.test(token) ? 'ready' : 'error';
 
   const resetPasswordMutation = useMutation({
     mutationFn: ({
@@ -57,6 +29,7 @@ export const ResetPassword: React.FC = () => {
       newPassword: string;
     }) => Auth.resetPassword(token, newPassword),
     onSuccess: (res) => {
+      dispatch(logout());
       setIsSuccess(true);
       setError(null);
       message.success("Đặt lại mật khẩu thành công!");
@@ -70,22 +43,10 @@ export const ResetPassword: React.FC = () => {
     },
   });
 
-  const handleSubmit = async (values: any) => {
-    const newPassword = values.password;
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-
-    if (error) {
-      setError(error.message);
-      message.error(error.message);
-    } else {
-      setIsSuccess(true);
-      message.success("Mật khẩu đã được cập nhật thành công!");
-    }
+  const handleSubmit = (values: any) => {
+    setError(null);
+    resetPasswordMutation.mutate({token,newPassword:values.password});
   };
-
-  if (resetPasswordMutation.isPending) {
-    return <Loader />;
-  }
 
   // Hiển thị kết quả thành công
   if (isSuccess) {
@@ -170,7 +131,7 @@ export const ResetPassword: React.FC = () => {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3">
+          <div role="alert" className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-red-800">Có lỗi xảy ra</p>
@@ -230,6 +191,7 @@ export const ResetPassword: React.FC = () => {
             <Button
               type="primary"
               htmlType="submit"
+              loading={resetPasswordMutation.isPending}
               className="w-full bg-primary-600 hover:bg-primary-700 h-10 font-semibold"
             >
               Đặt lại mật khẩu

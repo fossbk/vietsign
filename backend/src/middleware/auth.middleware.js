@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
-const { isTokenRevoked, isUserActive } = require('../services/tokenRevocation.service');
+const { isTokenRevoked } = require('../services/tokenRevocation.service');
+const { sessionIsCurrent } = require('../services/accountSecurity.service');
 
 async function authRequired(req, res, next){
     try{
@@ -11,7 +12,7 @@ async function authRequired(req, res, next){
         }
 
         const payload = jwt.verify(token, process.env.JWT_SECRET);
-        if (!(await isUserActive(payload.user_id))) {
+        if (!(await sessionIsCurrent(payload))) {
             return res.status(401).json({ message: "Account is inactive or deleted" });
         }
         if (await isTokenRevoked(token)) {

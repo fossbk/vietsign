@@ -66,6 +66,7 @@ interface Props {
   autoPlay?: boolean;
   loop?: boolean;
   showControls?: boolean;
+  compact?: boolean;
   className?: string;
   aspectRatio?: string;
   height?: string;
@@ -88,6 +89,7 @@ export function CurriculumMediaPlayer({
   autoPlay = true,
   loop = true,
   showControls = true,
+  compact = false,
   className = "",
   aspectRatio = "16/9",
   height,
@@ -105,6 +107,7 @@ export function CurriculumMediaPlayer({
   const video = useRef<HTMLVideoElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const youtube = useRef<YTPlayer | null>(null);
+  const youtubeInstance = useRef<YTPlayer | null>(null);
   const [error, setError] = useState("");
   const [speed, setSpeed] = useState(playbackRate);
   const [ready, setReady] = useState(false);
@@ -126,7 +129,9 @@ export function CurriculumMediaPlayer({
     const pause = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== id) {
         video.current?.pause();
-        youtube.current?.pauseVideo();
+        if (typeof youtube.current?.pauseVideo === "function") {
+          youtube.current.pauseVideo();
+        }
       }
     };
     window.addEventListener("vietsign:media-active", pause);
@@ -140,12 +145,15 @@ export function CurriculumMediaPlayer({
     if (!target) return;
     setReady(false);
     setError("");
+    youtube.current = null;
     loadYouTube()
       .then(() => {
         if (!active || !window.YT) return;
         const inner = document.createElement("div");
         target.replaceChildren(inner);
         const player = new window.YT.Player(inner, {
+          width: "100%",
+          height: "100%",
           host: "https://www.youtube-nocookie.com",
           videoId: youtubeId,
           playerVars: {
@@ -189,15 +197,18 @@ export function CurriculumMediaPlayer({
             },
           },
         });
-        youtube.current = player;
+        youtubeInstance.current = player;
       })
       .catch((e) => {
         if (active) setError(e.message);
       });
     return () => {
       active = false;
-      youtube.current?.destroy();
       youtube.current = null;
+      if (typeof youtubeInstance.current?.destroy === "function") {
+        youtubeInstance.current.destroy();
+      }
+      youtubeInstance.current = null;
       target.replaceChildren();
     };
     // Only source/provider/fullscreen-sync changes recreate the external player.
@@ -208,7 +219,9 @@ export function CurriculumMediaPlayer({
     setSpeed(playbackRate);
     speedRef.current = playbackRate;
     if (video.current) video.current.playbackRate = playbackRate;
-    youtube.current?.setPlaybackRate(playbackRate);
+    if (typeof youtube.current?.setPlaybackRate === "function") {
+      youtube.current.setPlaybackRate(playbackRate);
+    }
   }, [playbackRate]);
 
   useEffect(() => {
@@ -225,7 +238,10 @@ export function CurriculumMediaPlayer({
         .play()
         .catch(() => setError("Hãy chạm nút phát để xem video."));
     }
-    if (youtube.current) {
+    if (
+      typeof youtube.current?.seekTo === "function" &&
+      typeof youtube.current?.playVideo === "function"
+    ) {
       claim();
       youtube.current.seekTo(0, true);
       youtube.current.playVideo();
@@ -258,7 +274,7 @@ export function CurriculumMediaPlayer({
   if (image) {
     return (
       <div
-        className={`flex items-center justify-center rounded-[14px] bg-white ${className}`}
+        className={`flex w-full min-w-0 items-center justify-center overflow-hidden rounded-[14px] bg-white ${className}`}
         style={{ height, aspectRatio: height ? undefined : aspectRatio }}
       >
         <Image
@@ -288,22 +304,24 @@ export function CurriculumMediaPlayer({
     ? "Thu nhỏ màn hình"
     : zoomAriaLabel || `Phóng to ${title || "học liệu"}`;
 
+  const ctrlBtnSize = compact ? "min-h-9 min-w-9 px-2" : "min-h-11 min-w-11 px-2.5";
+
   return (
     <div
-      className={`overflow-hidden rounded-[16px] border-2 border-[#163d66] bg-[#0e2238] text-white shadow-sm ${className}`}
+      className={`relative z-0 isolate w-full min-w-0 overflow-hidden rounded-[16px] border-2 border-[#163d66] bg-[#0e2238] text-white shadow-sm ${className}`}
     >
       <div
-        className="bg-gradient-to-b from-[#174676] to-[#0e2238]"
+        className="w-full overflow-hidden bg-gradient-to-b from-[#174676] to-[#0e2238]"
         style={{
           height,
           aspectRatio: height ? undefined : aspectRatio,
-          minHeight: youtubeId ? 196 : undefined,
+          minHeight: youtubeId ? (compact ? 140 : 196) : undefined,
         }}
       >
         {youtubeId ? (
           <div
             ref={host}
-            className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full"
+            className="h-full w-full [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:max-w-full"
           />
         ) : (
           <video
@@ -338,7 +356,11 @@ export function CurriculumMediaPlayer({
       )}
 
       {showControls && (
-        <div className="flex flex-wrap items-center gap-2 bg-[#102843] px-2.5 py-2 text-sm">
+        <div
+          className={`flex flex-wrap items-center bg-[#102843] text-sm ${
+            compact ? "gap-1.5 px-2 py-1.5" : "gap-2 px-2.5 py-2"
+          }`}
+        >
           {/* Replay icon button */}
           <button
             type="button"
@@ -346,17 +368,19 @@ export function CurriculumMediaPlayer({
             onClick={replay}
             aria-label="↻ Xem lại"
             title="Xem lại"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-[11px] border border-white/25 bg-white/10 px-2.5 text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
+            className={`inline-flex items-center justify-center rounded-[11px] border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 ${ctrlBtnSize}`}
           >
-            <RotateCcw size={18} strokeWidth={2.4} aria-hidden="true" />
+            <RotateCcw size={compact ? 16 : 18} strokeWidth={2.4} aria-hidden="true" />
           </button>
 
           {/* Speed selector with icon */}
           <label
             title="Tốc độ phát"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-[11px] border border-white/25 bg-white/10 px-2.5 text-white transition-colors hover:bg-white/15"
+            className={`inline-flex items-center gap-1.5 rounded-[11px] border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/15 ${
+              compact ? "min-h-9 px-2" : "min-h-11 px-2.5"
+            }`}
           >
-            <Gauge size={17} strokeWidth={2.2} aria-hidden="true" className="text-sky-200" />
+            <Gauge size={compact ? 15 : 17} strokeWidth={2.2} aria-hidden="true" className="text-sky-200" />
             <span className="sr-only">Tốc độ phát</span>
             <select
               aria-label="Tốc độ phát"
@@ -365,9 +389,13 @@ export function CurriculumMediaPlayer({
                 const rate = Number(e.target.value);
                 setSpeed(rate);
                 if (video.current) video.current.playbackRate = rate;
-                youtube.current?.setPlaybackRate(rate);
+                if (typeof youtube.current?.setPlaybackRate === "function") {
+                  youtube.current.setPlaybackRate(rate);
+                }
               }}
-              className="min-h-10 cursor-pointer bg-transparent pr-1 text-sm font-extrabold text-white focus:outline-none [&_option]:bg-[#102843] [&_option]:text-white"
+              className={`cursor-pointer bg-transparent pr-1 font-extrabold text-white focus:outline-none [&_option]:bg-[#102843] [&_option]:text-white ${
+                compact ? "min-h-8 text-xs" : "min-h-10 text-sm"
+              }`}
             >
               {[0.5, 1, 1.5, 2].map((n) => (
                 <option
@@ -388,9 +416,9 @@ export function CurriculumMediaPlayer({
               onClick={onSwitchAngle}
               aria-label={angleAriaLabel || "Đổi góc quay"}
               title={angleAriaLabel || "Đổi góc quay"}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[11px] border border-white/25 bg-white/10 px-2.5 text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
+              className={`inline-flex items-center justify-center rounded-[11px] border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white ${ctrlBtnSize}`}
             >
-              <SwitchCamera size={18} strokeWidth={2.3} aria-hidden="true" />
+              <SwitchCamera size={compact ? 16 : 18} strokeWidth={2.3} aria-hidden="true" />
             </button>
           )}
 
@@ -401,9 +429,9 @@ export function CurriculumMediaPlayer({
               onClick={onToggleZoom}
               aria-label={effectiveZoomLabel}
               title={isZoomed ? "Thu nhỏ" : "Phóng to"}
-              className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-[11px] border border-sky-300/50 bg-[#185fa4] px-2.5 text-white shadow-sm transition-colors hover:bg-[#1e71c2] focus-visible:outline-2 focus-visible:outline-white"
+              className={`ml-auto inline-flex items-center justify-center rounded-[11px] border border-sky-300/50 bg-[#185fa4] text-white shadow-sm transition-colors hover:bg-[#1e71c2] focus-visible:outline-2 focus-visible:outline-white ${ctrlBtnSize}`}
             >
-              <ZoomToggleIcon zoomed={isZoomed} size={19} />
+              <ZoomToggleIcon zoomed={isZoomed} size={compact ? 17 : 19} />
             </button>
           )}
 

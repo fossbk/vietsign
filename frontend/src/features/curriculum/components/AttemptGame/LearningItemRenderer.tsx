@@ -13,12 +13,14 @@ export function LearningItemRenderer({
   hint = false,
   compact = false,
   controls = true,
+  hideLabel = false,
 }: {
   value: TaskPresentation;
   replayToken?: number;
   hint?: boolean;
   compact?: boolean;
   controls?: boolean;
+  hideLabel?: boolean;
 }) {
   const [zoom, setZoom] = useState(false);
   const [angle, setAngle] = useState(0);
@@ -26,13 +28,24 @@ export function LearningItemRenderer({
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (zoom) dialog.current?.showModal();
+    if (!zoom) return;
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        dialog.current?.close();
+        setZoom(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [zoom]);
 
   const closeZoom = () => {
     dialog.current?.close();
     setZoom(false);
   };
+
+  const visibleLabel = hideLabel ? undefined : value.label;
 
   if (
     value.missing ||
@@ -49,20 +62,21 @@ export function LearningItemRenderer({
           : value.type === "video"
             ? "video mẫu"
             : "ảnh minh họa"}
-        {value.label ? ` cho ${value.label}` : ""}.
+        {visibleLabel ? ` cho ${visibleLabel}` : ""}.
       </div>
     );
   }
 
   if (value.type === "mixed") {
     return (
-      <div className="space-y-3">
+      <div className="w-full min-w-0 space-y-3">
         {value.parts?.map((p, i) => (
           <LearningItemRenderer
             key={i}
             value={p}
             compact={compact}
             controls={controls}
+            hideLabel={hideLabel}
           />
         ))}
       </div>
@@ -72,14 +86,14 @@ export function LearningItemRenderer({
   if (value.type === "text") {
     return (
       <div
-        className={`flex items-center justify-center rounded-[14px] bg-[#e5f1ff]/75 px-4 text-center ${
+        className={`flex w-full min-w-0 items-center justify-center rounded-[14px] bg-[#e5f1ff]/75 px-4 text-center ${
           compact ? "min-h-20 py-3" : "min-h-32 py-6"
         }`}
       >
         <span
           className={`${
             compact ? "text-2xl sm:text-3xl" : "text-4xl sm:text-5xl"
-          } whitespace-pre-wrap font-black tracking-tight text-[#103458]`}
+          } whitespace-pre-wrap break-words font-black tracking-tight text-[#103458]`}
         >
           {value.content}
         </span>
@@ -112,12 +126,13 @@ export function LearningItemRenderer({
 
   const base = angle > 0 ? value.angles?.[angle - 1] || value : value;
   const current = hint && base.highlightVideo ? base.highlightVideo : base;
+  const mediaLabel = hideLabel ? undefined : current.label || value.label;
   const hasAngles = Boolean(value.type === "video" && value.angles?.length);
   const angleLabel = angle ? "Góc chính" : "Đổi góc quay";
   const toggleAngle = () =>
     setAngle((i) => (i + 1) % ((value.angles?.length || 0) + 1));
 
-  const renderMedia = (zoomed: boolean) => {
+  const renderMedia = (expanded: boolean) => {
     if (current.type === "image") {
       if (failedSource === current.content) {
         return (
@@ -125,7 +140,7 @@ export function LearningItemRenderer({
             role="alert"
             className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-4 text-center text-sm font-bold text-[#794208]"
           >
-            Không tải được ảnh {current.label || value.label}.{" "}
+            Không tải được ảnh{mediaLabel ? ` ${mediaLabel}` : ""}.{" "}
             {controls && (
               <button
                 type="button"
@@ -141,8 +156,8 @@ export function LearningItemRenderer({
 
       return (
         <div
-          className={`relative flex items-center justify-center overflow-hidden rounded-[14px] border border-[#d6e5f3] bg-white p-2 ${
-            zoomed ? "min-h-[55vh]" : ""
+          className={`relative flex w-full min-w-0 items-center justify-center overflow-hidden rounded-[14px] border border-[#d6e5f3] bg-white p-2 ${
+            expanded ? "min-h-[55vh]" : ""
           }`}
         >
           <Image
@@ -150,25 +165,25 @@ export function LearningItemRenderer({
             width={640}
             height={640}
             src={current.content!}
-            alt={current.label || value.label || "Tranh minh họa"}
+            alt={mediaLabel || "Tranh minh họa"}
             onError={() => setFailedSource(current.content!)}
             className={`${
-              zoomed ? "max-h-[68vh]" : compact ? "h-28" : "h-48 sm:h-52"
+              expanded ? "max-h-[68vh]" : compact ? "h-28" : "h-48 sm:h-52"
             } mx-auto w-full object-contain`}
           />
           {controls && (
             <button
               type="button"
               aria-label={
-                zoomed
+                expanded
                   ? "Thu nhỏ màn hình"
-                  : `Phóng to ${value.label || "học liệu"}`
+                  : `Phóng to ${visibleLabel || "học liệu"}`
               }
-              title={zoomed ? "Thu nhỏ" : "Phóng to"}
-              onClick={() => (zoomed ? closeZoom() : setZoom(true))}
+              title={expanded ? "Thu nhỏ" : "Phóng to"}
+              onClick={() => (expanded ? closeZoom() : setZoom(true))}
               className="absolute bottom-2 right-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-[12px] border-2 border-[#c8d9e9] bg-white/95 text-[#125a9f] shadow-[0_3px_0_#d5e5f3] backdrop-blur-sm transition-colors hover:border-[#125a9f] hover:bg-[#e5f1ff] focus-visible:outline-3 focus-visible:outline-[#15478b]"
             >
-              <ZoomToggleIcon zoomed={zoomed} size={20} />
+              <ZoomToggleIcon zoomed={expanded} size={20} />
             </button>
           )}
         </div>
@@ -178,17 +193,18 @@ export function LearningItemRenderer({
     return (
       <VideoPlayer
         videoUrl={current.content!}
-        title={current.label || value.label}
+        title={mediaLabel}
         autoPlay={false}
         showControls={controls}
+        compact={compact && !expanded}
         provider="file"
         playbackRate={hint ? 0.5 : 1}
         replayToken={replayToken}
-        isZoomed={zoomed}
+        isZoomed={expanded}
         onToggleZoom={
-          controls ? () => (zoomed ? closeZoom() : setZoom(true)) : undefined
+          controls ? () => (expanded ? closeZoom() : setZoom(true)) : undefined
         }
-        zoomAriaLabel={`Phóng to ${value.label || "học liệu"}`}
+        zoomAriaLabel={`Phóng to ${visibleLabel || "học liệu"}`}
         hasAngles={hasAngles}
         angleAriaLabel={angleLabel}
         onSwitchAngle={hasAngles ? toggleAngle : undefined}
@@ -197,13 +213,7 @@ export function LearningItemRenderer({
   };
 
   return (
-    <div className="space-y-2">
-      {value.technicalSample && (
-        <p className="rounded-lg bg-[#e5f1ff] px-2.5 py-1.5 text-xs font-bold text-[#103458]">
-          Video kỹ thuật thử trình phát · không phải mẫu ký hiệu
-        </p>
-      )}
-
+    <div className="w-full min-w-0 space-y-2">
       {!zoom && renderMedia(false)}
 
       {hint && !base.highlightVideo && value.type === "video" && (
@@ -223,12 +233,12 @@ export function LearningItemRenderer({
           onClick={(e) => {
             if (e.target === dialog.current) closeZoom();
           }}
-          aria-label={`Phóng to ${value.label || "học liệu"}`}
+          aria-label={`Phóng to ${visibleLabel || "học liệu"}`}
           className="fixed inset-0 m-auto max-h-[92vh] w-[min(94vw,920px)] overflow-auto rounded-[22px] border-2 border-[#c8d9e9] bg-[#f4f9fe] p-4 text-[#103458] shadow-2xl backdrop:bg-[#0d2944]/75 sm:p-5"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="truncate text-lg font-black text-[#103458]">
-              {value.label || "Học liệu"}
+              {visibleLabel || "Học liệu"}
             </p>
             <button
               autoFocus

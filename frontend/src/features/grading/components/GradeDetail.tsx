@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Button,
   Checkbox,
   Empty,
@@ -18,6 +19,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useParams, useRouter } from "next/navigation";
 import {
   fetchPracticeSubmission,
+  fetchPracticeVideoTicket,
   markPracticeSubmission,
 } from "@/services/examService";
 
@@ -35,8 +37,9 @@ type PracticeAiResult = {
 
 interface PracticeQuestionResult {
   id?: number;
+  attemptId?: number;
   contentFromVocabulary: string;
-  videoUrl?: string;
+  videoTicketEndpoint?: string;
   aiAnswer?: string;
   aiResults: PracticeAiResult[];
   isCorrect?: boolean | number | null;
@@ -72,13 +75,6 @@ const getAiText = (result: PracticeAiResult) =>
   result.action_name ||
   result.label_name ||
   (result.predicted_label != null ? String(result.predicted_label) : "");
-
-const getFullUrl = (url: string) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  const { normalizeFileUrl } = require("@/services/uploadService");
-  return normalizeFileUrl(url);
-};
 
 const AiResultTag = ({ result }: { result: PracticeAiResult }) => {
   const isMatch = toBoolean(result.is_match);
@@ -139,6 +135,8 @@ const GradeDetail: React.FC = () => {
   const examId = params.examId;
   const userId = params.userId;
 
+  const [staleAttempt, setStaleAttempt] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [practiceQuestions, setPracticeQuestions] = useState<
     PracticeQuestionResult[]
@@ -174,8 +172,9 @@ const GradeDetail: React.FC = () => {
           const aiResults = Array.isArray(q.aiResults) ? q.aiResults : [];
           return {
             id: q.id,
+            attemptId: q.attemptId,
             contentFromVocabulary: q.contentFromVocabulary || q.content || "",
-            videoUrl: q.studentVideoUrl || q.videos?.[0]?.videoUrl || "",
+            videoTicketEndpoint: q.videoTicketEndpoint,
             aiAnswer: q.aiAnswer || "",
             aiResults,
             isCorrect: toBoolean(q.isCorrect),
@@ -196,6 +195,26 @@ const GradeDetail: React.FC = () => {
       })
       .finally(() => setLoading(false));
   }, [examId, userId]);
+
+  const pendingAi = practiceQuestions.some(q => q.aiResults.some(ai => ai.status === 'PENDING'));
+  useEffect(() => {
+    if (!pendingAi || staleAttempt) return;
+    let active = true, inFlight = false;
+    const timer = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await fetchPracticeSubmission(Number(examId), Number(userId));
+        const rows = response?.data || response;
+        if (!active || !Array.isArray(rows)) return;
+        if (rows[0]?.attemptId !== practiceQuestions[0]?.attemptId) { setStaleAttempt(true); return; }
+        // Only refresh AI fields; keep the teacher's unsaved decisions.
+        setPracticeQuestions(previous => previous.map(q => ({ ...q, aiResults: rows.find((row: any) => row.id === q.id)?.aiResults || q.aiResults })));
+      } catch { /* Keep the last results; the next poll can recover. */ }
+      finally { inFlight = false; }
+    }, 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [pendingAi, staleAttempt, examId, userId, practiceQuestions[0]?.attemptId]);
 
   const stats = useMemo(() => {
     const teacherCorrect = gradingList.filter((g) => g.isCorrect === true).length;
@@ -227,28 +246,38 @@ const GradeDetail: React.FC = () => {
     });
   };
 
-  const showVideoModal = (url: string) => {
-    setCurrentVideoUrl(getFullUrl(url));
-    setIsModalVisible(true);
+  const showVideoModal = async (mappingId: number) => {
+    setVideoLoading(true);
+    try {
+      setCurrentVideoUrl(await fetchPracticeVideoTicket(mappingId));
+      setIsModalVisible(true);
+    } catch { message.error('Không thể mở video. Hãy kiểm tra quyền truy cập và thử lại.'); }
+    finally { setVideoLoading(false); }
   };
 
   const handleSaveGrading = async () => {
+    if (!gradingList.length || gradingList.some(g => g.isCorrect === null)) {
+      message.error("Vui lòng chấm tất cả câu trước khi lưu");
+      return;
+    }
     const total = gradingList.length;
     const correct = gradingList.filter((g) => g.isCorrect === true).length;
     const score = total > 0 ? Math.round((correct / total) * 10 * 10) / 10 : 0;
 
     setLoading(true);
     try {
-      await markPracticeSubmission({
+      const result = await markPracticeSubmission({
         examId: Number(examId),
         userId: Number(userId),
         score,
-        details: gradingList,
+        attemptId: practiceQuestions[0]?.attemptId,
+        details: gradingList.map((grade, index) => ({ ...grade, id: practiceQuestions[index].id })),
       });
-      message.success(`Đã lưu điểm: ${score}/10`);
+      message.success(`Đã lưu điểm: ${(result.data || result).score}/10`);
       router.push("/grading");
-    } catch (e) {
-      message.error("Lưu thất bại");
+    } catch (e: any) {
+      if (e?.response?.status === 409) setStaleAttempt(true);
+      message.error(e?.response?.status === 409 ? 'Học sinh đã nộp bài mới. Hãy tải lại trước khi chấm.' : 'Lưu thất bại');
     } finally {
       setLoading(false);
     }
@@ -264,12 +293,12 @@ const GradeDetail: React.FC = () => {
     },
     {
       title: "Video học sinh",
-      dataIndex: "videoUrl",
-      key: "videoUrl",
+      dataIndex: "videoTicketEndpoint",
+      key: "videoTicketEndpoint",
       width: 150,
-      render: (url: string) =>
-        url ? (
-          <Button type="link" onClick={() => showVideoModal(url)}>
+      render: (endpoint: string, record: PracticeQuestionResult) =>
+        endpoint ? (
+          <Button type="link" loading={videoLoading} onClick={() => showVideoModal(record.id!)}>
             Xem video
           </Button>
         ) : (
@@ -330,6 +359,7 @@ const GradeDetail: React.FC = () => {
             <Button onClick={() => router.push("/grading")}>Hủy</Button>
             <Button
               type="primary"
+              disabled={staleAttempt}
               onClick={handleSaveGrading}
               className="bg-blue-600"
             >
@@ -366,6 +396,7 @@ const GradeDetail: React.FC = () => {
           })}
         </div>
 
+        {staleAttempt && <Alert type="warning" message="Học sinh đã nộp bài mới. Hãy tải lại trước khi chấm." action={<Button onClick={() => window.location.reload()}>Tải lại bài</Button>} />}
         <Table
           columns={columns}
           dataSource={practiceQuestions}
@@ -389,10 +420,7 @@ const GradeDetail: React.FC = () => {
         title="Video bài làm"
       >
         {currentVideoUrl && (
-          <video controls autoPlay width="100%">
-            <source src={currentVideoUrl} type="video/webm" />
-            <source src={currentVideoUrl} type="video/mp4" />
-          </video>
+          <video controls autoPlay width="100%" src={currentVideoUrl} onError={() => message.error('Video không tải được hoặc phiên xem đã hết hạn. Hãy đóng và mở lại video.')} />
         )}
       </Modal>
     </div>

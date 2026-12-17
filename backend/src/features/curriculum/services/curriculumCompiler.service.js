@@ -90,7 +90,7 @@ function compile(author,context){
   if(r.unlock_after_round&&!dependency)fail('Round unlock không tồn tại hoặc tạo vòng lặp');
   for(const [i,part]of parts.entries()){
    const id=parts.length>1?`${r.round_id}-${i+1}`:r.round_id;
-   result.rounds.push({id,title:parts.length>1?`${r.title||r.round_id} · ${i+1}/${parts.length}`:r.title||r.round_id,unlockAfterRound:i?result.rounds.at(-1).id:dependency,unlockCondition:r.unlock_after_round?'solved_all':'answered_all',shuffleTasks:r.shuffle===true});
+   result.rounds.push({id,title:parts.length>1?`${r.title||r.round_id} · ${i+1}/${parts.length}`:r.title||r.round_id,unlockAfterRound:i?result.rounds.at(-1).id:dependency,unlockCondition:i===0&&r.unlock_after_round?'solved_all':'answered_all',shuffleTasks:r.shuffle===true});
    if(game==='MemoryCardGame')result.tasks.push({id:`${id}:board`,roundId:id,kind:'memory',prompt:{type:'text',content:'Lật hai thẻ để tìm cặp'},pairs:part.map(t=>({id:t.pairKey,left:t.prompt,right:t.right}))});
    else {const options=part.map(right=>({id:right.pairKey,presentation:right.right}));for(const t of part){t.roundId=id;t.shuffle=r.shuffle!==false;if(t.kind==='pair'){t.options=options;delete t.right;delete t.pairKey;}result.tasks.push(t);}}
   }

@@ -1,4 +1,5 @@
 const db = require("../../../db");
+const access = require("../../teaching-management/services/teachingAccess.service");
 const {
   ensureTopicVocabularySchema,
 } = require("../../teaching-management/services/topic.services");
@@ -1103,6 +1104,14 @@ async function getItemProgress(userId, itemId) {
 // ============================================================================
 
 async function markVocabularyLearned(userId, vocabularyId) {
+  await access.ensureClassroomTopicSchema();
+  await ensureTopicVocabularySchema();
+  const scope = access.topicScope(await access.actorFor(userId), 't');
+  const [[vocabulary]] = await db.query(`SELECT v.vocabulary_id FROM vocabulary v WHERE v.vocabulary_id = ? AND v.status = 'APPROVED'
+    AND ((v.topic_id IS NULL AND v.is_private = 0) OR EXISTS (
+      SELECT 1 FROM topic_vocabulary tv JOIN topic t ON t.topic_id = tv.topic_id
+      WHERE tv.vocabulary_id = v.vocabulary_id AND ${scope.sql}))`, [access.resourceId(vocabularyId), ...scope.params]);
+  if (!vocabulary) throw { status: 403, message: 'Vocabulary is not accessible' };
   const [existing] = await db.execute(
     "SELECT id FROM user_vocabulary_progress WHERE user_id = ? AND vocabulary_id = ?",
     [userId, vocabularyId],
@@ -1127,7 +1136,11 @@ async function markVocabularyLearned(userId, vocabularyId) {
 }
 
 async function getUserVocabularyProgress(userId, topicId) {
+  await access.ensureClassroomTopicSchema();
+  await ensureTopicVocabularySchema();
+  const actor = await access.actorFor(userId);
   if (topicId) {
+    await access.assertTopic(actor, topicId);
     const [rows] = await db.execute(
       `SELECT
          tv.vocabulary_id as vocabularyId,
@@ -1165,7 +1178,11 @@ async function getUserVocabularyProgress(userId, topicId) {
     LEFT JOIN vocabulary v ON uvp.vocabulary_id = v.vocabulary_id
     WHERE uvp.user_id = ?
   `;
-  const params = [userId];
+  const scope = access.topicScope(actor, 'pt');
+  query += ` AND v.status = 'APPROVED' AND ((v.topic_id IS NULL AND v.is_private = 0) OR EXISTS (
+    SELECT 1 FROM topic_vocabulary ptv JOIN topic pt ON pt.topic_id = ptv.topic_id
+    WHERE ptv.vocabulary_id = v.vocabulary_id AND ${scope.sql}))`;
+  const params = [userId, ...scope.params];
 
   if (topicId) {
     query += " AND v.topic_id = ?";
@@ -1230,19 +1247,25 @@ async function searchItems(query, limit = 20, offset = 0) {
 // TOPICS-BASED LEARNING (using existing topic + vocabulary tables)
 // ============================================================================
 
-async function getTopicsForLearning(classroomId, limit = 20, offset = 0) {
+async function getTopicsForLearning(classroomId, limit = 20, offset = 0, userId) {
+  limit = Math.min(10000, Math.max(1, Number.parseInt(limit) || 20));
+  offset = Math.max(0, Number.parseInt(offset) || 0);
   await ensureTopicVocabularySchema();
-  let whereClause = "WHERE t.is_active = 1";
-  const params = [];
+  await access.ensureClassroomTopicSchema();
+  const actor = await access.actorFor(userId);
+  if (classroomId) await access.assertClassroom(actor, classroomId);
+  const scope = access.topicScope(actor);
+  let whereClause = 'WHERE ' + scope.sql;
+  const params = [...scope.params];
 
   if (classroomId) {
-    whereClause += ` AND EXISTS (
+    whereClause += ` AND (t.class_room_id = ? OR EXISTS (
       SELECT 1 FROM classroom_topic ct
       WHERE ct.topic_id = t.topic_id
         AND ct.classroom_id = ?
         AND ct.is_active = 1
-    )`;
-    params.push(classroomId);
+    ))`;
+    params.push(classroomId, classroomId);
   }
 
   const [countResult] = await db.execute(
@@ -1251,7 +1274,7 @@ async function getTopicsForLearning(classroomId, limit = 20, offset = 0) {
   );
   const total = countResult[0].total;
 
-  const [topics] = await db.execute(
+  const [topics] = await db.query(
     `SELECT
       t.topic_id as id,
       t.content as name,
@@ -1275,7 +1298,8 @@ async function getTopicsForLearning(classroomId, limit = 20, offset = 0) {
   return { data: topics, total, limit, offset };
 }
 
-async function getTopicWithVocabularies(topicId) {
+async function getTopicWithVocabularies(topicId, userId) {
+  await access.assertTopic(await access.actorFor(userId), topicId);
   await ensureTopicVocabularySchema();
   const [topicRows] = await db.execute(
     `SELECT
@@ -1318,8 +1342,8 @@ async function getTopicWithVocabularies(topicId) {
   return topic;
 }
 
-async function getTopicLearningSteps(topicId) {
-  const topic = await getTopicWithVocabularies(topicId);
+async function getTopicLearningSteps(topicId, userId) {
+  const topic = await getTopicWithVocabularies(topicId, userId);
   return generateStepsFromVocabulary(topic.vocabularies, topicId);
 }
 

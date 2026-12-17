@@ -93,3 +93,31 @@ test('sign matching preserves Vietnamese identity for model1 and model3', async 
         labels.clear();
     }
 });
+
+test('model1 endpoint uses AI_MODEL_BASE_URL when configured and defaults to vietsign.emr.edu.vn', async () => {
+    const originalFetch = global.fetch;
+    const originalBaseUrl = process.env.AI_MODEL_BASE_URL;
+    const calledUrls = [];
+
+    global.fetch = async (url) => {
+        calledUrls.push(String(url));
+        return { ok: true, text: async () => JSON.stringify({ label_name: 'cá', confidence: 0.95 }) };
+    };
+
+    try {
+        delete process.env.AI_MODEL_BASE_URL;
+        await ai.predictAndSave({ userId: 1, targetText: 'cá', mode: 'match', file });
+        assert.equal(calledUrls.at(-1), 'https://vietsign.emr.edu.vn/vsl-api/predict');
+
+        process.env.AI_MODEL_BASE_URL = 'http://vsl-api-service.default.svc.cluster.local/';
+        await ai.predictAndSave({ userId: 1, targetText: 'cá', mode: 'match', file });
+        assert.equal(calledUrls.at(-1), 'http://vsl-api-service.default.svc.cluster.local/predict');
+    } finally {
+        global.fetch = originalFetch;
+        if (originalBaseUrl === undefined) {
+            delete process.env.AI_MODEL_BASE_URL;
+        } else {
+            process.env.AI_MODEL_BASE_URL = originalBaseUrl;
+        }
+    }
+});

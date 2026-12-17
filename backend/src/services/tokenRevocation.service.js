@@ -60,7 +60,7 @@ async function isTokenRevoked(token) {
 async function isUserActive(userId) {
   if (!userId) return false;
   const [rows] = await db.execute(
-    "SELECT 1 FROM `user` WHERE user_id = ? AND is_deleted = 0 LIMIT 1",
+    "SELECT 1 FROM `user` WHERE user_id = ? AND is_deleted = 0 AND status = 'active' LIMIT 1",
     [userId],
   );
   return rows.length > 0;

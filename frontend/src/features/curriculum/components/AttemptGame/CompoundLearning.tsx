@@ -21,10 +21,6 @@ export function CompoundLearning({
           : "Các câu trong nhóm"}{" "}
         · {content.variantCode}
       </h2>
-      <p className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]">
-        Phương án nháp chờ duyệt D07. Chưa có video mẫu câu/hội thoại đã xác
-        minh.
-      </p>
       {content.practiceSpeaker && (
         <p
           role="note"

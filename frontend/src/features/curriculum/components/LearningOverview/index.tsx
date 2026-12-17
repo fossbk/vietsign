@@ -24,21 +24,29 @@ import {
 export const learningLabels: Record<LearningStatus, string> = {
   not_started: "Chưa làm",
   in_progress: "Đang làm",
-  ready_to_submit: "Đủ mục, chưa lưu kết quả",
+  ready_to_submit: "Chờ lưu kết quả",
   viewed: "Đã xem",
   submitted: "Đã nộp",
   pending_review: "Chờ nhận xét",
   needs_revision: "Cần làm lại",
   reviewed: "Đã nhận xét",
-  completed: "Hoàn thành chính thức",
-  practiced: "Đã làm bản nháp",
+  completed: "Đã hoàn thành",
+  practiced: "Đã hoàn thành",
 };
+
+function readUserId() {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "null");
+    return u?.user_id || u?.id || null;
+  } catch {
+    return null;
+  }
+}
 
 async function localDrafts() {
   const ids = await draftAttemptIds().catch(() => []);
   if (!ids.length) return [];
-  const user = JSON.parse(localStorage.getItem("user") || "null");
-  const userId = user?.user_id || user?.id;
+  const userId = readUserId();
   if (!userId) return [];
   const found = await Promise.all(
     ids.map(async (id) => {
@@ -52,8 +60,7 @@ async function localDrafts() {
       }
     }),
   );
-  const now = JSON.parse(localStorage.getItem("user") || "null");
-  if (String(now?.user_id || now?.id) !== String(userId)) return [];
+  if (String(readUserId()) !== String(userId)) return [];
   return found.filter((a): a is { attemptId: string; title: string } => !!a);
 }
 
@@ -95,59 +102,99 @@ export function useLearningOverview() {
   };
 }
 
-export function LearningCount({ value }: { value: LearningCounts }) {
+export function LearningCount({
+  value,
+  compact = false,
+}: {
+  value: LearningCounts;
+  compact?: boolean;
+}) {
+  const percent = value.total
+    ? Math.min(100, Math.round((value.attempted / value.total) * 100))
+    : 0;
+  const doneCount =
+    (value.officialCompleted || 0) +
+    (value.statuses.practiced || 0) +
+    (value.statuses.viewed || 0) +
+    (value.statuses.reviewed || 0);
+  const inProgressCount =
+    (value.statuses.in_progress || 0) + (value.statuses.ready_to_submit || 0);
+  const needsRevisionCount = value.statuses.needs_revision || 0;
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
+        <span className="whitespace-nowrap rounded-full border border-[#c8d9e9] bg-[#f4f9fe] px-2.5 py-0.5 font-extrabold text-[#103458]">
+          Đã học {value.attempted}/{value.total}
+        </span>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-1 text-xs font-bold text-[#3d526a] sm:text-sm">
-      <p>
-        Đã thử {value.attempted}/{value.total} hoạt động/phương án
-      </p>
-      <p className="font-extrabold text-[#126048]">
-        Hoàn thành chính thức: {value.officialCompleted}
-      </p>
-      {(
-        [
-          "in_progress",
-          "ready_to_submit",
-          "viewed",
-          "submitted",
-          "pending_review",
-          "needs_revision",
-          "reviewed",
-          "practiced",
-        ] as LearningStatus[]
-      )
-        .filter((s) => value.statuses[s])
-        .map((s) => (
-          <span
-            key={s}
-            className="mr-2 mt-1 inline-block rounded-full bg-[#e5f1ff] px-2.5 py-0.5 text-xs font-extrabold text-[#103458]"
-          >
-            {learningLabels[s]}: {value.statuses[s]}
+    <div className="space-y-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center rounded-full border border-[#c8d9e9] bg-[#f4f9fe] px-3 py-1 font-extrabold text-[#103458]">
+          Đã học {value.attempted}/{value.total} hoạt động
+        </span>
+        {doneCount > 0 && (
+          <span className="inline-flex items-center rounded-full border border-[#a5e6c6] bg-[#e1f7ea] px-3 py-1 font-extrabold text-[#126048]">
+            Đã hoàn thành: {doneCount}
           </span>
-        ))}
+        )}
+        {inProgressCount > 0 && (
+          <span className="inline-flex items-center rounded-full border border-[#b9d7fb] bg-[#e5f1ff] px-3 py-1 text-xs font-extrabold text-[#125a9f]">
+            Đang làm: {inProgressCount}
+          </span>
+        )}
+        {needsRevisionCount > 0 && (
+          <span className="inline-flex items-center rounded-full border border-[#f3d47c] bg-[#fff0ce] px-3 py-1 text-xs font-extrabold text-[#794208]">
+            Cần làm lại: {needsRevisionCount}
+          </span>
+        )}
+      </div>
+      {value.total > 0 && (
+        <div
+          className="h-2.5 w-full overflow-hidden rounded-full bg-[#dce9f6]"
+          aria-hidden="true"
+        >
+          <div
+            className="h-full rounded-full bg-[#126048] transition-all"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-export function LearningState({ value }: { value: LearningProgress }) {
+export function LearningState({
+  value,
+  hideStatus = false,
+}: {
+  value: LearningProgress;
+  hideStatus?: boolean;
+}) {
   return (
     <div
       className="space-y-1 rounded-xl bg-[#f4f9fe] p-2.5 text-xs text-[#3d526a]"
       aria-label="Tiến độ lượt làm bài"
     >
-      <p className="font-black text-[#103458]">
-        {learningLabels[value.status]}
-        {value.isResubmission ? " · Lần nộp lại" : ""}
-      </p>
+      {!hideStatus && (
+        <p className="font-black text-[#103458]">
+          {learningLabels[value.status]}
+          {value.isResubmission ? " · Lần nộp lại" : ""}
+        </p>
+      )}
       <p className="font-semibold">
         {value.done}/{value.required} mục{" "}
         {value.isResubmission ? "cần làm lại" : "đã làm"}
         {value.viewed ? ` · Đã xem ${value.viewed} mục` : ""}
         {value.submitted ? ` · Đã nộp ${value.submitted} clip` : ""}
       </p>
-      {value.nextTaskLabel && <p>Mục tiếp theo: {value.nextTaskLabel}</p>}
-      {value.waitingD08 && <p>Chưa phân công người nhận xét bài tự học.</p>}
-      {value.isPreview && <p>Kết quả nháp; chưa tính hoàn thành chính thức.</p>}
+      {value.nextTaskLabel && value.status === "in_progress" && (
+        <p className="text-[#3d526a]">Tiếp theo: {value.nextTaskLabel}</p>
+      )}
     </div>
   );
 }
@@ -189,8 +236,11 @@ export function LearningOverviewPanel({
       )}
 
       {error ? (
-        <div role="alert" className="space-y-2.5">
-          <p className="text-sm font-bold text-[#8b2332]">{error}</p>
+        <div
+          role="alert"
+          className="space-y-2.5 rounded-[16px] border-2 border-[#d6949e] bg-[#fff0f1] p-4 text-[#8b2332]"
+        >
+          <p className="text-sm font-bold">{error}</p>
           <button
             type="button"
             className={curBtnPrimary}
@@ -203,10 +253,6 @@ export function LearningOverviewPanel({
         data && (
           <>
             <LearningCount value={data.summary} />
-            <p className="text-xs font-semibold text-[#3d526a]">
-              Tiến độ bản nháp và nhận xét được hiển thị riêng. D07/D08 còn chờ
-              chốt.
-            </p>
 
             {data.localDrafts?.length ? (
               <section
@@ -255,8 +301,7 @@ export function LearningOverviewPanel({
               </article>
             ) : (
               <p className="text-sm font-semibold text-[#3d526a]">
-                Chưa có mục đang làm cần tiếp tục. Xem bài được giao trong lớp
-                hoặc nội dung đã mở bên dưới.
+                Chọn một bài học bên dưới để bắt đầu.
               </p>
             )}
           </>

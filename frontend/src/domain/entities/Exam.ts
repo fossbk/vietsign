@@ -66,6 +66,11 @@ export class ExamModel extends Base {
     return res.data;
   };
 
+  getPracticeVideoTicket = async (mappingId: number) => {
+    const res = await this.apiGet(`/practice-videos/${mappingId}/video-ticket`);
+    return res.data.data;
+  };
+
   getAllPracticalSubmissions = async () => {
     const res = await this.apiGet(`/practical-submissions`);
     return res.data;

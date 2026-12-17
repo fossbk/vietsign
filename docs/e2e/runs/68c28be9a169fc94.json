@@ -1,0 +1,1663 @@
+{
+  "runId": "68c28be9a169fc94",
+  "mode": "production",
+  "bundler": "webpack",
+  "createdAt": "2026-12-03T00:14:47.017Z",
+  "commit": "b5d7495b848496731b3467d826912454f0d91b9d",
+  "sourceManifestSha256": "829dc358509c2b593abf3098f2890077d0fcf24bba70f6cf097486a066cfecc1",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "passed": 174
+  },
+  "tests": [
+    {
+      "title": "ACL-01 @api guest cannot read a profile or create a classroom",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 31
+    },
+    {
+      "title": "AUTH-02 @api soft-deleted account cannot log in",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 11
+    },
+    {
+      "title": "AUTH-02 @api inactive account cannot obtain an authenticated profile",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 11
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 105
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant SUPER_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 103
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant TEACHER",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant CENTER_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "AUTH-05 @api public registration cannot grant SCHOOL_ADMIN",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "ACL-01 @api profile update cannot elevate a student role",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 105
+    },
+    {
+      "title": "ACL-01 @api student cannot create a classroom",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "ACL-02 @api teacher cannot edit a classroom in another organization",
+      "file": "access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 55
+    },
+    {
+      "title": "LIFE-01 @api inactive status blocks login and an existing session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 227
+    },
+    {
+      "title": "LIFE-02 @api separate logins have independent tokens; logout revokes only one",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 166
+    },
+    {
+      "title": "LIFE-03 @api password change hashes new password and revokes all old sessions",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 359
+    },
+    {
+      "title": "LIFE-04 @api wrong current password and invalid new passwords leave credentials intact",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 282
+    },
+    {
+      "title": "LIFE-05 @api concurrent password changes cannot both accept the old password",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 320
+    },
+    {
+      "title": "LIFE-06 @api admin reset revokes the target previous session",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 286
+    },
+    {
+      "title": "LIFE-07 @api forgot-password has identical responses for known, unknown and disabled accounts",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 116
+    },
+    {
+      "title": "LIFE-08 @api forgot-password sends a trusted-origin link and stores only a token hash",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 233
+    },
+    {
+      "title": "LIFE-09 @api recovery changes password, revokes sessions and consumes the link once",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 409
+    },
+    {
+      "title": "LIFE-10 @api expired recovery link cannot change the password",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 272
+    },
+    {
+      "title": "LIFE-11 @api concurrent recovery attempts consume the token only once",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 318
+    },
+    {
+      "title": "LIFE-12 @api resending a recovery email supersedes the previous link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 393
+    },
+    {
+      "title": "LIFE-13 @api self password change invalidates outstanding recovery links",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 401
+    },
+    {
+      "title": "LIFE-13 @api admin password change invalidates outstanding recovery links",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 364
+    },
+    {
+      "title": "LIFE-14 @api a link sent to an old email cannot reset after profile email changes",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 322
+    },
+    {
+      "title": "LIFE-15 @api invalid reset input does not consume a valid recovery link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 294
+    },
+    {
+      "title": "LIFE-16 @api recovery rate limits unknown emails too and ignores spoofed forwarding headers",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 16
+    },
+    {
+      "title": "LIFE-17 @api SMTP failure rolls back new token and preserves the previous valid link",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1463
+    },
+    {
+      "title": "LIFE-18 @api legacy access tokens work until password rotation but purpose-specific tickets never authenticate",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 233
+    },
+    {
+      "title": "LIFE-19 @api malformed login inputs return validation errors",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 10
+    },
+    {
+      "title": "LIFE-20 @api password change ignores a forged target user ID",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 410
+    },
+    {
+      "title": "LIFE-21 @api recovery link cannot reactivate a now inactive account",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 228
+    },
+    {
+      "title": "LIFE-21 @api recovery link cannot reactivate a now deleted account",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 224
+    },
+    {
+      "title": "LIFE-22 @api session migration is repeatable and does not restore revoked sessions",
+      "file": "auth-lifecycle.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 279
+    },
+    {
+      "title": "LIFE-UI-01 @ui forgot-password email leads to reset and a real login; reused link is rejected",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2821
+    },
+    {
+      "title": "LIFE-UI-02 @ui self password change clears browser session and supports new login",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1907
+    },
+    {
+      "title": "LIFE-UI-03 @ui wrong current password is shown inside the modal and keeps the draft",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1062
+    },
+    {
+      "title": "LIFE-UI-04 @ui inactive account cannot enter the application",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 404
+    },
+    {
+      "title": "LIFE-UI-05 @ui missing recovery token shows a new-link action instead of a reset form",
+      "file": "auth-lifecycle.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 326
+    },
+    {
+      "title": "AUTH-01 @ui admin: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 746
+    },
+    {
+      "title": "AUTH-01 @ui teacher: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 766
+    },
+    {
+      "title": "AUTH-01 @ui student: real login, profile and reload",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 703
+    },
+    {
+      "title": "AUTH-02 @ui wrong password is rejected without a session",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 424
+    },
+    {
+      "title": "AUTH-03 @ui logout revokes the actual token and clears browser session",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 800
+    },
+    {
+      "title": "AUTH-05 @ui registration persists and can log in",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 695
+    },
+    {
+      "title": "AUTH-06 @ui forgot-password reaches an implemented backend flow",
+      "file": "auth.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 360
+    },
+    {
+      "title": "CLASS-01 @ui student sees the enrolled class after reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 767
+    },
+    {
+      "title": "CLASS-01 @ui teacher sees only assigned classes on the management list",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 610
+    },
+    {
+      "title": "CLASS-01 @ui teacher creates a class and it persists on reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1138
+    },
+    {
+      "title": "CLASS-02 @ui assigned teacher saves class details and the change survives reload",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1717
+    },
+    {
+      "title": "CLASS-03 @ui permission revoked during edit shows an error and retains the draft",
+      "file": "classes.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1010
+    },
+    {
+      "title": "ACL-03 @api assigned teacher can update a class without changing ownership",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 60
+    },
+    {
+      "title": "ACL-04 @api teacher cannot spoof the organization of another class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 109
+    },
+    {
+      "title": "ACL-04 @api schoolAdmin cannot spoof the organization of another class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 109
+    },
+    {
+      "title": "ACL-05 @api another teacher in the same school cannot edit an unassigned class",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "ACL-06 @api assigned teacher cannot transfer organizationId",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 65
+    },
+    {
+      "title": "ACL-06 @api assigned teacher cannot transfer teacherId",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 64
+    },
+    {
+      "title": "ACL-07 @api teacher cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 51
+    },
+    {
+      "title": "ACL-07 @api schoolAdmin cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "ACL-07 @api unaffiliatedTeacher cannot create a class in an unrelated organization",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "ACL-08 @api teacher creation assigns the creator and stores the correct user foreign key",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 186
+    },
+    {
+      "title": "ACL-09 @api school admin can manage its hierarchy but cannot move a class outside it",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 96
+    },
+    {
+      "title": "ACL-10 @api global admin retains cross-organization classroom management",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "ACL-11 @api student roster access follows classroom assignment",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 150
+    },
+    {
+      "title": "ACL-12 @api missing and malformed classroom IDs do not authorize writes",
+      "file": "classroom-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 58
+    },
+    {
+      "title": "EXAM-READ-01 @api student lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "EXAM-READ-01 @api teacher lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 93
+    },
+    {
+      "title": "EXAM-READ-01 @api leftStudent lists and filters do not expose another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 112
+    },
+    {
+      "title": "EXAM-READ-02 @api detail hides answer keys until an own submission exists",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 159
+    },
+    {
+      "title": "EXAM-READ-03 @api foreign and former members cannot read or submit an exam",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 185
+    },
+    {
+      "title": "EXAM-WRITE-01 @api teachers cannot create, edit or delete exams in another class",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 80
+    },
+    {
+      "title": "EXAM-WRITE-02 @api mappings cannot copy foreign questions or partially replace valid questions",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 83
+    },
+    {
+      "title": "EXAM-SUBMIT-01 @api score is computed from answers and identity cannot be forged",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 80
+    },
+    {
+      "title": "EXAM-SUBMIT-02 @api concurrent retries with one request ID create one attempt; another ID permits redo",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 105
+    },
+    {
+      "title": "EXAM-SUBMIT-03 @api malformed answers and foreign answer IDs are rejected without writes",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 106
+    },
+    {
+      "title": "EXAM-RESULT-01 @api students see only own results while assigned teachers can review",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 259
+    },
+    {
+      "title": "EXAM-GRADE-01 @api learners and unrelated teachers cannot mark practical work",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 164
+    },
+    {
+      "title": "QUESTION-01 @api students cannot bypass exam answer hiding through question-bank endpoints",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 84
+    },
+    {
+      "title": "EXAM-WRITE-03 @api assigned teacher can create, rename and delete an unused exam",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 115
+    },
+    {
+      "title": "EXAM-WRITE-04 @api submissions preserve questions and exam structure against later edits",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 168
+    },
+    {
+      "title": "EXAM-LIST-02 @api latest score appears once after redo and pagination totals stay consistent",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 104
+    },
+    {
+      "title": "EXAM-READ-04 @api scoped statistics and managers use the same class boundary",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 204
+    },
+    {
+      "title": "QUESTION-02 @api teacher CRUD uses actual creator and preserves answer correctness on edit",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 102
+    },
+    {
+      "title": "QUESTION-03 @api teacher cannot read or mutate another class question bank",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 126
+    },
+    {
+      "title": "EXAM-GRADE-02 @api assigned teacher grades the exact attempt; score comes from decisions",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 91
+    },
+    {
+      "title": "EXAM-GRADE-03 @api stale, fabricated and malformed grading never creates or changes an attempt",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 122
+    },
+    {
+      "title": "EXAM-GRADE-04 @api submission lists and practice detail never expose foreign work",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 261
+    },
+    {
+      "title": "EXAM-VALIDATE-01 @api invalid IDs and pagination return client errors",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 72
+    },
+    {
+      "title": "EXAM-AUTH-01 @api anonymous callers cannot read or write exam data",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 14
+    },
+    {
+      "title": "EXAM-READ-05 @api classless private exams belong to their creator; public exams still hide keys",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 222
+    },
+    {
+      "title": "EXAM-SUBMIT-04 @api rerunning the migration preserves durable retry records",
+      "file": "exam-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 82
+    },
+    {
+      "title": "EXAM-UI-01 learner submits answers, sees server score and reloads review",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 3457
+    },
+    {
+      "title": "EXAM-UI-02 foreign exam URL shows no question or answer",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 973
+    },
+    {
+      "title": "EXAM-UI-03 teacher saves practice decisions and reloads persisted grading",
+      "file": "exams.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1133
+    },
+    {
+      "title": "READ-01 @api student: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 84
+    },
+    {
+      "title": "READ-01 @api teacher: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 83
+    },
+    {
+      "title": "READ-01 @api peerTeacher: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 87
+    },
+    {
+      "title": "READ-01 @api leftStudent: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 79
+    },
+    {
+      "title": "READ-02 @api active member and school admin can read their class; former member cannot",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 200
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 56
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/${_support.fixture.topics.B}/vocabularies`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/classroom/${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/${_support.fixture.lessons.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/topic/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/classroom/${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/statistics?classroom_id=${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "READ-04 @api topic lists, search, creator filters and totals respect private sharing",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 65
+    },
+    {
+      "title": "READ-05 @api public and assigned topic lessons are visible without exposing private lessons",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 73
+    },
+    {
+      "title": "WRITE-01 @api teacher cannot create, edit or reorder lessons outside their scope",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 76
+    },
+    {
+      "title": "WRITE-02 @api teacher can create and edit an owned lesson; invalid reorder is atomic",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 116
+    },
+    {
+      "title": "TOPIC-01 @api assignment with one forbidden topic does not partially assign the allowed one",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 98
+    },
+    {
+      "title": "TOPIC-02 @api shared topic is readable and assignable but cannot be edited by another teacher",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 79
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/topics/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/topics/${_support.fixture.topics.B}/steps`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 54
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/vocabulary/progress?topic_id=${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 53
+    },
+    {
+      "title": "LEARN-02 @api progress belongs to authenticated student and rejects an inaccessible vocabulary",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 114
+    },
+    {
+      "title": "TOPIC-03 @api removing a legacy class link revokes content and progress access",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 181
+    },
+    {
+      "title": "TOPIC-04 @api owning a topic does not allow copying another teacher private vocabulary",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 86
+    },
+    {
+      "title": "WRITE-03 @api valid lesson reorder persists and school admin deletion respects class scope",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 154
+    },
+    {
+      "title": "LEARN-03 @api quiz and game attempts use authenticated identity and deny private topics",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 208
+    },
+    {
+      "title": "JOURNEY-01 @ui teacher creates lesson; student reads saved content and persists vocabulary progress",
+      "file": "learning.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 3326
+    },
+    {
+      "title": "JOURNEY-02 @ui direct URLs cannot display another class, lesson or private topic",
+      "file": "learning.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 973
+    },
+    {
+      "title": "JOURNEY-03 @ui removing a private topic revokes student access on reload",
+      "file": "learning.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 828
+    },
+    {
+      "title": "USER-01 @api scoped list /users and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 155
+    },
+    {
+      "title": "USER-01 @api scoped list /students and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 142
+    },
+    {
+      "title": "USER-01 @api scoped list /teachers and totals ignore forged filters",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 77
+    },
+    {
+      "title": "USER-02 @api detail /users denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "USER-02 @api detail /students denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 53
+    },
+    {
+      "title": "USER-02 @api detail /teachers denies cross-organization IDs",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 52
+    },
+    {
+      "title": "USER-03 @api student sees self; teacher sees assigned students with minimal fields",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 162
+    },
+    {
+      "title": "USER-04 @api global admin responses omit credentials across all aliases",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 208
+    },
+    {
+      "title": "USER-05 @api create /users hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 146
+    },
+    {
+      "title": "USER-05 @api create /students hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 145
+    },
+    {
+      "title": "USER-05 @api create /teachers hashes password and supports login",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 150
+    },
+    {
+      "title": "USER-06 @api /users refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "USER-06 @api /students refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 65
+    },
+    {
+      "title": "USER-06 @api /teachers refuses create outside org and privileged roles without writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 63
+    },
+    {
+      "title": "USER-07 @api /users cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 66
+    },
+    {
+      "title": "USER-07 @api /students cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 66
+    },
+    {
+      "title": "USER-07 @api /teachers cannot edit or delete another org user",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 66
+    },
+    {
+      "title": "USER-08 @api admin edits and deletes own-org student, revoking previous session",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 171
+    },
+    {
+      "title": "USER-09 @api edit rejects role escalation, destination spoofing and wrong typed alias atomically",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 73
+    },
+    {
+      "title": "USER-10 @api multi-org account is unique, hides outside membership and denies global-profile writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 119
+    },
+    {
+      "title": "USER-11 @api organization transfer is atomic on duplicate email and allows managed descendant",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 132
+    },
+    {
+      "title": "USER-12 @api teacher creates a student only in assigned class with matching organization",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 116
+    },
+    {
+      "title": "USER-13 @api invalid IDs and conflicting organization aliases never authorize writes",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 73
+    },
+    {
+      "title": "USER-14 @api self-account deletion still verifies password and revokes the session",
+      "file": "user-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 236
+    },
+    {
+      "title": "ADMIN-ROLE-01 @api center admin cannot change another org or grant global role",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 340
+    },
+    {
+      "title": "ADMIN-ROLE-02 @api changing a multi-org user cannot overwrite outside membership",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 146
+    },
+    {
+      "title": "ADMIN-ROLE-03 @api allowed role changes persist; demotion removes permissions with existing token",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 205
+    },
+    {
+      "title": "ADMIN-ROLE-04 @api invalid role or ID leaves account unchanged",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 169
+    },
+    {
+      "title": "ADMIN-RESET-01 @api schoolAdmin cannot reset outside account or privileged admin",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 217
+    },
+    {
+      "title": "ADMIN-RESET-01 @api centerAdmin cannot reset outside account or privileged admin",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 195
+    },
+    {
+      "title": "ADMIN-RESET-02 @api legitimate reset hashes new password and rejects old password",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 277
+    },
+    {
+      "title": "ADMIN-RESET-03 @api invalid password types, deleted accounts and malformed IDs are rejected",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 202
+    },
+    {
+      "title": "ADMIN-BULK-01 @api mixed import keeps valid rows and denies unauthorized rows individually",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 150
+    },
+    {
+      "title": "ADMIN-BULK-02 @api malformed rows and size limits return controlled errors",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 74
+    },
+    {
+      "title": "ADMIN-STATS-01 @api statistics checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 370
+    },
+    {
+      "title": "ADMIN-STATS-01 @api vocabulary/recent-view checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 358
+    },
+    {
+      "title": "ADMIN-STATS-01 @api lesson/recent-view checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 355
+    },
+    {
+      "title": "ADMIN-TRACK-01 @api lesson tracking uses actual user and rejects inaccessible content",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 66
+    },
+    {
+      "title": "ADMIN-TRACK-01 @api vocabulary tracking uses actual user and rejects inaccessible content",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 68
+    },
+    {
+      "title": "ADMIN-ROLE-05 @api CENTER_ADMIN in A cannot use SCHOOL_ADMIN in B to change roles there",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 149
+    },
+    {
+      "title": "ADMIN-TRACK-02 @api concurrent views count once each and revocation filters history",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 241
+    },
+    {
+      "title": "ADMIN-AUTHZ-01 @api ordinary users cannot reset passwords or change roles in their own org",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 345
+    },
+    {
+      "title": "ADMIN-SCHEMA-01 @api history migration is repeatable without losing recorded views",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 69
+    },
+    {
+      "title": "ADMIN-UI-01 @ui authorized password reset supports new login and rejects old password",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2189
+    },
+    {
+      "title": "ADMIN-UI-02 @ui reset denied after account moves out of scope shows an error",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1045
+    },
+    {
+      "title": "ADMIN-UI-03 @ui role demotion persists and old token loses teacher permission",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1200
+    },
+    {
+      "title": "ADMIN-UI-04 @ui Excel import reports per-row outcome and persists only valid student",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2595
+    },
+    {
+      "title": "USER-UI-01 @ui create student, login, edit and delete with persistence",
+      "file": "users.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 3683
+    },
+    {
+      "title": "USER-UI-02 @ui cross-organization detail does not reveal user data",
+      "file": "users.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 578
+    },
+    {
+      "title": "USER-UI-03 @ui permission lost during editing retains draft and shows error",
+      "file": "users.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1162
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/68c28be9a169fc94/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase; email tested only via local SMTP capture",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

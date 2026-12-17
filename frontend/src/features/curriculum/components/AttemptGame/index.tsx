@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, RotateCcw, Sparkles } from "lucide-react";
@@ -23,6 +23,7 @@ import { Recorder } from "./Recorder";
 import { CompoundLearning } from "./CompoundLearning";
 import { RecordingBoard } from "./RecordingBoard";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { getCurriculumActivityIcon } from "../CurriculumList/activityIcons";
 import {
   curBtnPrimary,
   curBtnSecondary,
@@ -48,10 +49,57 @@ export interface AttemptGameProps {
   onComplete?: () => void;
   activityOrder?: number;
   totalActivities?: number;
-  nextActivityHref?: string;
+  nextHref?: string;
+  nextLabel?: string;
+  backHref?: string;
+  backLabel?: string;
 }
 
 type Runtime = ReturnType<typeof useCurriculumAttempt>;
+
+const ROUND_TITLE_MAP: Record<string, string> = {
+  symbols: "Ký hiệu",
+  words: "Từ vựng",
+  letters: "Chữ cái",
+  numbers: "Chữ số",
+  quantities: "Số lượng",
+  phrases: "Từ ghép",
+  "atomic-phrases": "Từ ghép",
+  "source-questions": "Câu hỏi",
+  "source-distractors": "Chọn thẻ chữ",
+  "source-distractors-extra": "Chọn thẻ chữ (mở rộng)",
+  "confusable-pairs": "Cặp dễ nhầm",
+  "count-objects": "Đếm đồ vật",
+  "number-hand": "Số và ký hiệu",
+  "word-meaning": "Từ và hình ảnh",
+  "tone-baskets": "Phân loại dấu thanh",
+  "five-pairs": "Tìm cặp",
+  "six-pairs": "Tìm cặp",
+  "three-sequences": "Điền dãy số",
+  ascending: "Xếp tăng dần",
+  descending: "Xếp giảm dần",
+  advanced: "Nâng cao",
+  ca: "Nhóm ca / cà / cá",
+  be: "Nhóm bè / bé / bế / bê",
+  o: "Nhóm vần o",
+  oo: "Nhóm vần ô",
+};
+
+function formatRoundButtonLabel(title: string, index: number) {
+  const clean = title.trim();
+  const prefix = `Lượt ${index + 1}`;
+  if (!clean || clean === prefix) return prefix;
+  const partMatch = clean.match(/^([a-z0-9-]+)(?:\s*·\s*(.+))$/);
+  if (partMatch && ROUND_TITLE_MAP[partMatch[1]]) {
+    return `${prefix} · ${ROUND_TITLE_MAP[partMatch[1]]} · ${partMatch[2]}`;
+  }
+  if (ROUND_TITLE_MAP[clean]) return `${prefix} · ${ROUND_TITLE_MAP[clean]}`;
+  return `${prefix} · ${clean}`;
+}
+
+function formatActivityTitle(title: string) {
+  return title.replace(/^(\d+)\.\s*/, "$1. ").replace(/\s{2,}/g, " ").trim();
+}
 
 export function AttemptGame(props: AttemptGameProps) {
   const runtime = useCurriculumAttempt(props);
@@ -87,9 +135,13 @@ export function AttemptGame(props: AttemptGameProps) {
       key={runtime.attempt.attemptId}
       runtime={runtime}
       attempt={runtime.attempt}
+      activityCode={props.activityCode}
       activityOrder={props.activityOrder}
       totalActivities={props.totalActivities}
-      nextActivityHref={props.nextActivityHref}
+      nextHref={props.nextHref}
+      nextLabel={props.nextLabel}
+      backHref={props.backHref}
+      backLabel={props.backLabel}
     />
   );
 }
@@ -97,16 +149,35 @@ export function AttemptGame(props: AttemptGameProps) {
 function AttemptSession({
   runtime,
   attempt,
+  activityCode,
   activityOrder,
   totalActivities,
-  nextActivityHref,
+  nextHref,
+  nextLabel,
+  backHref,
+  backLabel,
 }: {
   runtime: Runtime;
   attempt: CurriculumAttempt;
+  activityCode: string;
   activityOrder?: number;
   totalActivities?: number;
-  nextActivityHref?: string;
+  nextHref?: string;
+  nextLabel?: string;
+  backHref?: string;
+  backLabel?: string;
 }) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const wasFinalized = useRef(Boolean(attempt.result));
+
+  useEffect(() => {
+    const isFinalized = Boolean(attempt.result);
+    if (isFinalized && !wasFinalized.current) {
+      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    wasFinalized.current = isFinalized;
+  }, [attempt.result]);
+
   const rounds = attempt.config.rounds || [
     {
       id: "legacy",
@@ -132,7 +203,23 @@ function AttemptSession({
   const props = { attempt, tasks, busy, send };
   const game = attempt.config.game_type;
   const theme = getGameTypeTheme(game);
+  const roundTaskIds = new Set(tasks.map((t) => t.id));
+  const lastRoundAnswer = attempt.answers
+    .filter((a) => roundTaskIds.has(a.taskId))
+    .at(-1);
   const last = attempt.answers.at(-1);
+  const hasInlineFeedback = [
+    "ChoiceQuizGame",
+    "SequenceOrderGame",
+    "BucketDropGame",
+    "MemoryCardGame",
+  ].includes(game);
+  const firstKind = tasks[0]?.kind;
+
+  // Prefer explicit config icon, else official lesson artwork icon, else Lucide medallion
+  const headerIconUrl =
+    attempt.config.icon ||
+    getCurriculumActivityIcon(activityCode, game, runtime.title);
 
   // Track initial answer count on mount so only fresh interactions show the floating smiley/frown toast
   const [initialAnswerCount] = useState(attempt.answers.length);
@@ -178,12 +265,12 @@ function AttemptSession({
   } else if (
     game === "LineMatchingGame" ||
     game === "JigsawPuzzleGame" ||
-    (game === "MemoryCardGame" && tasks[0]?.kind === "pair")
+    (game === "MemoryCardGame" && firstKind === "pair")
   ) {
     view = <MatchingBoard {...props} />;
   } else if (game === "BucketDropGame") {
     view = <BucketBoard {...props} />;
-  } else if (game === "MemoryCardGame" && tasks[0]?.kind === "memory") {
+  } else if (game === "MemoryCardGame" && firstKind === "memory" && tasks[0]) {
     view = (
       <MemoryBoard
         attempt={attempt}
@@ -234,7 +321,8 @@ function AttemptSession({
 
   return (
     <section
-      className="curriculum-scope mx-auto max-w-5xl space-y-5 text-[#192c44]"
+      ref={sectionRef}
+      className="curriculum-scope mx-auto max-w-5xl scroll-mt-20 space-y-5 text-[#192c44]"
       aria-label="Hoạt động ký hiệu"
     >
       {toast && (
@@ -251,15 +339,15 @@ function AttemptSession({
         className={`flex flex-wrap items-center justify-between gap-4 rounded-[20px] border-2 px-4 py-3.5 sm:px-5 sm:py-4 ${theme.tintBg} ${theme.tintBorder}`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          {attempt.config.icon ? (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white bg-white p-1.5 shadow-sm">
+          {headerIconUrl ? (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-white p-1 shadow-sm">
               <Image
                 unoptimized
                 width={56}
                 height={56}
-                src={attempt.config.icon}
+                src={headerIconUrl}
                 alt="Biểu tượng hoạt động"
-                className="h-full w-full object-contain"
+                className="h-full w-full object-contain mix-blend-multiply"
               />
             </div>
           ) : (
@@ -273,54 +361,13 @@ function AttemptSession({
                 : theme.label}
             </p>
             <h2 className="truncate text-xl font-black tracking-tight text-[#103458] sm:text-2xl md:text-3xl">
-              {runtime.title}
+              {formatActivityTitle(runtime.title)}
             </h2>
-            {attempt.config.instruction && (
-              <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs font-semibold text-[#3d526a] sm:text-sm">
-                {attempt.config.instruction}
-              </p>
-            )}
           </div>
         </div>
 
-        <ActivityGuideTrigger
-          gameType={game}
-          instruction={attempt.config.instruction}
-        />
+        <ActivityGuideTrigger gameType={game} />
       </header>
-
-      {/* Draft & Preview Notices */}
-      {attempt.isPreview && (
-        <p className="rounded-[14px] border border-[#f3d47c] bg-[#fff5d6] px-4 py-2.5 text-xs font-bold text-[#794208] sm:text-sm">
-          Xem thử nội dung đang biên soạn. Kết quả thử được lưu riêng.
-        </p>
-      )}
-      {attempt.isPreview && attempt.config.previewNavigation && (
-        <>
-          <p
-            role="note"
-            className="rounded-[14px] border border-[#b9d7fb] bg-[#e5f1ff] px-4 py-2.5 text-xs font-bold text-[#103458] sm:text-sm"
-          >
-            Chế độ xem nháp: giáo viên có thể đổi lượt để kiểm tra học liệu. Đây
-            không phải điều kiện mở khóa dành cho học sinh.
-          </p>
-          {!!attempt.config.draftNotices?.length && (
-            <details className="rounded-[16px] border border-[#f3d47c] bg-[#fff5d6] p-4 text-sm text-[#794208]">
-              <summary className="min-h-11 cursor-pointer font-black">
-                Nội dung cần duyệt
-                {attempt.config.sourcePackage?.phase
-                  ? ` · ${attempt.config.sourcePackage.phase}`
-                  : ""}
-              </summary>
-              <ul className="mt-2 list-disc space-y-2 pl-5 font-semibold">
-                {attempt.config.draftNotices.map((notice, i) => (
-                  <li key={i}>{notice}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      )}
 
       {attempt.config.compound && (
         <CompoundLearning
@@ -334,7 +381,7 @@ function AttemptSession({
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border-2 border-[#b9d7fb] bg-[#e5f1ff] p-4 text-sm font-bold text-[#103458]"
         >
-          <p>Đã có nội dung nháp mới. Lượt đang mở vẫn giữ phiên bản cũ.</p>
+          <p>Đã có nội dung mới cho hoạt động này.</p>
           <button
             type="button"
             className={curBtnPrimary}
@@ -407,7 +454,7 @@ function AttemptSession({
                 Điểm: {attempt.result.score}
               </p>
             )}
-            {game === "MemoryCardGame" && (
+            {game === "MemoryCardGame" && attempt.result.moves !== undefined && (
               <p className="rounded-full border-2 border-[#c8d9e9] bg-[#f4f9fe] px-5 py-2 text-base font-black text-[#103458]">
                 Số lượt lật: {attempt.result.moves}
               </p>
@@ -418,8 +465,7 @@ function AttemptSession({
             game === "ChoiceQuizGame" && (
               <p className="text-sm font-bold text-[#3d526a]">
                 Đúng ngay lần đầu: {attempt.result.firstCorrect}/
-                {attempt.result.required} mục. Kết quả sau thử lại được lưu
-                riêng.
+                {attempt.result.required} mục.
               </p>
             )}
 
@@ -448,7 +494,7 @@ function AttemptSession({
             {runtime.canRestart && (
               <button
                 type="button"
-                className={curBtnSecondary}
+                className={nextHref ? curBtnSecondary : curBtnPrimary}
                 disabled={busy}
                 onClick={() => void runtime.restart()}
               >
@@ -456,12 +502,26 @@ function AttemptSession({
                 <span>Chơi lượt mới</span>
               </button>
             )}
-            {nextActivityHref && (
-              <Link href={nextActivityHref} className={curBtnPrimary}>
-                <span>Hoạt động sau</span>
+            {nextHref && (
+              <Link href={nextHref} className={curBtnPrimary}>
+                <span>{nextLabel || "Hoạt động tiếp theo"}</span>
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
             )}
+            <Link
+              href={
+                backHref ||
+                (attempt.review?.practiceId
+                  ? `/curriculum/class-practice/${attempt.review.practiceId}`
+                  : "/curriculum")
+              }
+              className={curBtnSecondary}
+            >
+              {backLabel ||
+                (attempt.review?.practiceId
+                  ? "Về thực hành lớp"
+                  : "Về chương trình ký hiệu")}
+            </Link>
           </div>
         </div>
       ) : (
@@ -494,7 +554,7 @@ function AttemptSession({
             />
           </div>
 
-          {/* Round Pills (shown when multiple rounds or previewing) */}
+          {/* Round Pills */}
           {rounds.length > 1 && (
             <nav aria-label="Các lượt chơi" className="flex flex-wrap gap-2">
               {rounds.map((r, i) => (
@@ -512,44 +572,41 @@ function AttemptSession({
                   aria-current={r.id === round.id ? "step" : undefined}
                   onClick={() => setRoundId(r.id)}
                 >
-                  {r.complete ? "✓ " : !r.available ? "🔒 " : ""}Lượt {i + 1} ·{" "}
-                  {r.title}
+                  {r.complete ? "✓ " : !r.available ? "🔒 " : ""}
+                  {formatRoundButtonLabel(r.title, i)}
                 </button>
               ))}
             </nav>
           )}
 
           {/* Active Game View */}
-          <div key={`${attempt.attemptId}:${round.id}`}>{view}</div>
+          <div key={`${attempt.attemptId}:${round.id}`} className="overflow-hidden">
+            {view}
+          </div>
 
-          {/* Persistent Expressive Smiley / Frown Reaction Banner */}
-          {last?.correct === true && (
+          {/* Persistent Expressive Smiley / Frown Reaction Banner for non-inline games */}
+          {!hasInlineFeedback && lastRoundAnswer?.correct === true && (
             <ReactionBanner
-              animKey={last.eventId}
+              animKey={lastRoundAnswer.eventId}
               mood="smile"
               title={
-                last.eventKind === "view"
-                  ? "✓ Đã ghi nhận xem thẻ!"
+                lastRoundAnswer.eventKind === "view"
+                  ? "✓ Đã xem thẻ!"
                   : "✓ Đúng rồi! Giỏi quá!"
-              }
-              subtitle={
-                last.eventKind === "view"
-                  ? "Đây là tiến độ xem, chưa phải đánh giá kỹ năng."
-                  : undefined
               }
             />
           )}
-          {last?.correct === false && (
+          {!hasInlineFeedback && lastRoundAnswer?.correct === false && (
             <ReactionBanner
-              animKey={last.eventId}
+              animKey={lastRoundAnswer.eventId}
               mood="frown"
               title={
-                last.exhausted
+                lastRoundAnswer.exhausted
                   ? "Đã hết lượt thử cho mục này."
                   : "Chưa đúng, hãy thử lại nhé!"
               }
               subtitle={
-                last.exhausted
+                lastRoundAnswer.exhausted
                   ? "Hãy xem đáp án được đánh dấu rồi tiếp tục."
                   : "Em đừng lo, thử chọn lại một lần nữa nào!"
               }
@@ -573,9 +630,16 @@ function AttemptSession({
               {index < rounds.length - 1 && (
                 <button
                   type="button"
-                  className={curBtnPrimary}
+                  className={
+                    (round.complete || attempt.config.previewNavigation) &&
+                    rounds[index + 1].available
+                      ? curBtnPrimary
+                      : curBtnSecondary
+                  }
                   disabled={
-                    busy || !round.complete || !rounds[index + 1].available
+                    busy ||
+                    !rounds[index + 1].available ||
+                    (!attempt.config.previewNavigation && !round.complete)
                   }
                   onClick={() => setRoundId(rounds[index + 1].id)}
                 >

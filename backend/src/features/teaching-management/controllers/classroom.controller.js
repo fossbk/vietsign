@@ -23,7 +23,7 @@ async function createClassroom(req, res) {
 
 async function getClassrooms(req, res) {
   try {
-    const result = await classroomServices.getClassrooms(req.query);
+    const result = await classroomServices.getClassrooms(req.query, req.user.user_id);
     return res.status(200).json(result);
   } catch (err) {
     const statusCode = err.status || 500;
@@ -35,6 +35,7 @@ async function getClassroomById(req, res) {
   try {
     const classroom = await classroomServices.getClassroomById(
       req.params.classroomId,
+      req.user.user_id,
     );
     return res.status(200).json(classroom);
   } catch (err) {

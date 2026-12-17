@@ -1,0 +1,294 @@
+{
+  "runId": "e4eea882a8227f7b",
+  "mode": "development",
+  "createdAt": "2026-11-30T14:22:40.653Z",
+  "commit": "bef77f4a6727b80113110d1c13e83ba7e6a84b1e",
+  "sourceManifestSha256": "cec3b0680cee102b6ec20d4a24b75410221f7a78760b61600c32e2bceaf9feed",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "d8365605e1282588dbc0bc754a2158ba4307bebc6618cc6cba190369ee2d5f17"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "failed": 22
+  },
+  "tests": [
+    {
+      "title": "READ-01 @api student: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "READ-01 @api teacher: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 97
+    },
+    {
+      "title": "READ-01 @api peerTeacher: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "READ-01 @api leftStudent: list and count cannot expose another classroom",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 96
+    },
+    {
+      "title": "READ-02 @api active member and school admin can read their class; former member cannot",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 290
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 101
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/${_support.fixture.topics.B}/vocabularies`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 103
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/topics/classroom/${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 99
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/${_support.fixture.lessons.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 99
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/topic/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 95
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/classroom/${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 96
+    },
+    {
+      "title": "READ-03 @api forbidden resource () => `/lessons/statistics?classroom_id=${_support.fixture.classes.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 99
+    },
+    {
+      "title": "READ-04 @api topic lists, search, creator filters and totals respect private sharing",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 97
+    },
+    {
+      "title": "READ-05 @api public and assigned topic lessons are visible without exposing private lessons",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 96
+    },
+    {
+      "title": "WRITE-01 @api teacher cannot create, edit or reorder lessons outside their scope",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 102
+    },
+    {
+      "title": "WRITE-02 @api teacher can create and edit an owned lesson; invalid reorder is atomic",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 127
+    },
+    {
+      "title": "TOPIC-01 @api assignment with one forbidden topic does not partially assign the allowed one",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 123
+    },
+    {
+      "title": "TOPIC-02 @api shared topic is readable and assignable but cannot be edited by another teacher",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 106
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/topics/${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 100
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/topics/${_support.fixture.topics.B}/steps`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 98
+    },
+    {
+      "title": "LEARN-01 @api private topic is denied through learner endpoint () => `/learn/vocabulary/progress?topic_id=${_support.fixture.topics.B}`",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 99
+    },
+    {
+      "title": "LEARN-02 @api progress belongs to authenticated student and rejects an inaccessible vocabulary",
+      "file": "learning-access.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "unexpected",
+      "status": "failed",
+      "attempts": 1,
+      "durationMs": 107
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/e4eea882a8227f7b/",
+  "limits": [
+    "Auth/classroom slice only",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

@@ -19,7 +19,8 @@ import {
 import { useRouter } from "next/navigation";
 import UserModel from "@/domain/entities/User";
 import { useDispatch } from "react-redux";
-import { login } from "@/core/store/slices/adminSlice"; // Although named adminSlice, it handles user auth state
+import { login, logout } from "@/core/store/slices/adminSlice"; // Although named adminSlice, it handles user auth state
+import { message } from 'antd';
 import { Modal } from "@/shared/components/common/Modal";
 
 export const AccountSettings: React.FC = () => {
@@ -116,13 +117,15 @@ export const AccountSettings: React.FC = () => {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
-      setSuccessMessage("Đổi mật khẩu thành công!");
+      message.success("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
       setIsPasswordModalOpen(false);
       setPasswordForm({
         currentPassword: "",
         newPassword: "",
         confirmPassword: "",
       });
+      dispatch(logout());
+      window.location.replace('/login');
     } catch (err: any) {
       console.error("Failed to change password", err);
       setError(
@@ -138,7 +141,7 @@ export const AccountSettings: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Notifications */}
-      {error && (
+      {error && !isPasswordModalOpen && (
         <div className="bg-red-50 text-red-600 p-4 rounded-xl border border-red-100 flex items-center justify-between">
           <span>{error}</span>
           <button onClick={() => setError(null)}>
@@ -346,7 +349,7 @@ export const AccountSettings: React.FC = () => {
                   <span className="text-gray-900">••••••••</span>
                 </div>
                 <button
-                  onClick={() => setIsPasswordModalOpen(true)}
+                  onClick={() => { setError(null); setIsPasswordModalOpen(true); }}
                   className="text-sm text-primary-600 hover:text-primary-700 font-medium"
                 >
                   Đổi mật khẩu
@@ -429,6 +432,7 @@ export const AccountSettings: React.FC = () => {
         title="Đổi mật khẩu"
       >
         <form onSubmit={handleChangePassword} className="space-y-4">
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-gray-700">
               Mật khẩu hiện tại

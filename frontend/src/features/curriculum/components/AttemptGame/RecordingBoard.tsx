@@ -19,9 +19,12 @@ export function RecordingBoard({
     () =>
       tasks.find(
         (t) => !attempt.recording?.items.find((i) => i.taskId === t.id)?.uploadId,
-      )?.id || tasks[0].id,
+      )?.id ||
+      tasks[0]?.id ||
+      "",
   );
   const task = tasks.find((t) => t.id === selected) || tasks[0];
+  if (!task) return null;
   const submission = attempt.recording?.items.find((i) => i.taskId === task.id);
   const finalized = attempt.status === "finalized";
 
@@ -47,7 +50,9 @@ export function RecordingBoard({
               aria-current={isCurrent ? "step" : undefined}
               onClick={() => setSelected(t.id)}
             >
-              {isSubmitted && <Check size={16} strokeWidth={3} aria-hidden="true" />}
+              {isSubmitted && (
+                <Check size={16} strokeWidth={3} aria-hidden="true" />
+              )}
               <span>
                 Mục {t.label || t.id} · {isSubmitted ? "Đã nộp" : "Chưa nộp"}
               </span>

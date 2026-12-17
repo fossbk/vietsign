@@ -14,6 +14,7 @@ import CurriculumModel, {
   CurriculumActivity,
   CurriculumLesson,
 } from "@/domain/entities/Curriculum";
+import type { AttemptGameProps } from "../AttemptGame";
 import {
   FlipCardViewer,
   LineMatchingGame,
@@ -25,6 +26,17 @@ import {
   VideoPracticeRecorder,
 } from "../index";
 import { curBtnPrimary, curBtnSecondary } from "../curriculumTheme";
+
+const GAME_COMPONENTS: Record<string, React.ComponentType<AttemptGameProps>> = {
+  FlipCardViewer,
+  LineMatchingGame,
+  ChoiceQuizGame,
+  JigsawPuzzleGame,
+  BucketDropGame,
+  MemoryCardGame,
+  SequenceOrderGame,
+  VideoPracticeRecorder,
+};
 
 export function ActivityPlayer() {
   const params = useParams();
@@ -82,9 +94,7 @@ export function ActivityPlayer() {
       ? activities[currentIndex + 1]
       : null;
 
-  const handleComplete = () => {
-    console.log(`Activity ${activityCode} completed!`);
-  };
+  const handleComplete = () => {};
 
   if (loading) {
     return (
@@ -120,45 +130,34 @@ export function ActivityPlayer() {
     );
   }
 
-  const sharedGameProps = {
-    activityCode,
-    activity,
-    onComplete: handleComplete,
-    activityOrder: currentIndex >= 0 ? currentIndex + 1 : undefined,
-    totalActivities: activities.length || undefined,
-    nextActivityHref: nextActivity
-      ? `/curriculum/${lessonCode}/${nextActivity.activity_code}`
-      : undefined,
-  };
-
   const renderGame = () => {
-    switch (activity.game_type) {
-      case "FlipCardViewer":
-        return <FlipCardViewer key={activityCode} {...sharedGameProps} />;
-      case "LineMatchingGame":
-        return <LineMatchingGame key={activityCode} {...sharedGameProps} />;
-      case "ChoiceQuizGame":
-        return <ChoiceQuizGame key={activityCode} {...sharedGameProps} />;
-      case "JigsawPuzzleGame":
-        return <JigsawPuzzleGame key={activityCode} {...sharedGameProps} />;
-      case "BucketDropGame":
-        return <BucketDropGame key={activityCode} {...sharedGameProps} />;
-      case "MemoryCardGame":
-        return <MemoryCardGame key={activityCode} {...sharedGameProps} />;
-      case "SequenceOrderGame":
-        return <SequenceOrderGame key={activityCode} {...sharedGameProps} />;
-      case "VideoPracticeRecorder":
-        return (
-          <VideoPracticeRecorder key={activityCode} {...sharedGameProps} />
-        );
-      default:
-        return (
-          <div className="rounded-[22px] border-2 border-[#c8d9e9] bg-white p-8 text-center font-bold text-[#3d526a]">
-            Hoạt động này thuộc loại trò chơi chưa hỗ trợ:{" "}
-            <b>{activity.game_type}</b>
-          </div>
-        );
+    const GameComponent = GAME_COMPONENTS[activity.game_type];
+    if (!GameComponent) {
+      return (
+        <div className="rounded-[22px] border-2 border-[#c8d9e9] bg-white p-8 text-center font-bold text-[#3d526a]">
+          Hoạt động này thuộc loại trò chơi chưa hỗ trợ:{" "}
+          <b>{activity.game_type}</b>
+        </div>
+      );
     }
+    return (
+      <GameComponent
+        key={activityCode}
+        activityCode={activityCode}
+        activity={activity}
+        onComplete={handleComplete}
+        activityOrder={currentIndex >= 0 ? currentIndex + 1 : undefined}
+        totalActivities={activities.length || undefined}
+        nextHref={
+          nextActivity
+            ? `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`
+            : undefined
+        }
+        nextLabel={nextActivity ? "Hoạt động tiếp theo" : undefined}
+        backHref="/curriculum"
+        backLabel="Về danh sách bài học"
+      />
+    );
   };
 
   return (
@@ -189,22 +188,22 @@ export function ActivityPlayer() {
                 {lesson?.title || lessonCode}
               </span>
               <span className="text-[#9bb8d6]">/</span>
-              <span className="max-w-[180px] truncate font-black text-[#125a9f]">
+              <span className="max-w-[200px] truncate font-black text-[#125a9f] md:max-w-md">
                 {activity.title}
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-auto">
             {prevActivity && (
               <button
                 type="button"
                 onClick={() =>
                   router.push(
-                    `/curriculum/${lessonCode}/${prevActivity.activity_code}`,
+                    `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(prevActivity.activity_code)}`,
                   )
                 }
-                className={`${curBtnSecondary} !min-h-10 !px-3 !py-1.5 !text-xs`}
+                className={`${curBtnSecondary} !min-h-10 whitespace-nowrap !px-3 !py-1.5 !text-xs`}
               >
                 <ArrowLeft size={14} aria-hidden="true" />
                 <span>Hoạt động trước</span>
@@ -215,10 +214,10 @@ export function ActivityPlayer() {
                 type="button"
                 onClick={() =>
                   router.push(
-                    `/curriculum/${lessonCode}/${nextActivity.activity_code}`,
+                    `/curriculum/${encodeURIComponent(lessonCode)}/${encodeURIComponent(nextActivity.activity_code)}`,
                   )
                 }
-                className={`${curBtnPrimary} !min-h-10 !px-3 !py-1.5 !text-xs`}
+                className={`${curBtnPrimary} !min-h-10 whitespace-nowrap !px-3 !py-1.5 !text-xs`}
               >
                 <span>Hoạt động sau</span>
                 <ArrowRight size={14} aria-hidden="true" />

@@ -87,3 +87,20 @@ test('G2 retains G1 result semantics and hides scored task labels',()=>{
  const pending=r.summarize(recording.config,recording.answers);
  assert.equal(pending.reviewStatus,'pending_review');assert.equal(pending.stars,0);assert.equal(pending.isCompleted,0);
 });
+test('G2 snapshot: bucket order stays stable within a round and pair right column avoids 1:1 identity order',()=>{
+ for(let i=0;i<20;i++){
+  const bucketSnap=r.snapshot(fixture('bucket'));
+  for(const round of bucketSnap.rounds){
+   const roundTasks=bucketSnap.tasks.filter(t=>t.roundId===round.id);
+   const firstOrder=roundTasks[0].options.map(o=>o.id);
+   for(const t of roundTasks)assert.deepEqual(t.options.map(o=>o.id),firstOrder);
+  }
+  const pairSnap=r.snapshot(fixture('matching'));
+  for(const round of pairSnap.rounds){
+   const roundPairs=pairSnap.tasks.filter(t=>t.roundId===round.id);
+   const sharedOrder=roundPairs[0].options.map(o=>o.id);
+   for(const t of roundPairs)assert.deepEqual(t.options.map(o=>o.id),sharedOrder);
+   assert.equal(sharedOrder.every((id,idx)=>roundPairs[idx].correct[0]===id),false);
+  }
+ }
+});

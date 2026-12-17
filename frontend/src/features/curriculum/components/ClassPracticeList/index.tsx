@@ -24,7 +24,7 @@ export function ClassPracticeList({
           Thực hành trong lớp
         </h2>
         <p className="text-sm font-semibold text-[#3d526a]">
-          Các lượt nháp do giáo viên giao, được giữ theo phiên bản nội dung.
+          Bài thực hành do giáo viên giao trong lớp.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

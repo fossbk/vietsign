@@ -48,8 +48,7 @@ export function GroupLearningList({
           Câu và hội thoại theo nhóm B1–B10
         </h2>
         <p className="text-sm font-semibold text-[#3d526a]">
-          Nội dung đang biên soạn. Học sinh vào lượt thực hành do giáo viên giao
-          trong lớp.
+          Thực hành câu và hội thoại theo nhóm bài học.
         </p>
       </div>
       {error && (
@@ -66,22 +65,24 @@ export function GroupLearningList({
         {visible?.map((g) => (
           <article
             key={g.group_code}
-            className="space-y-2 rounded-[18px] border-2 border-[#dce9f6] bg-[#f8fbff] p-4"
+            className="flex flex-col justify-between gap-2 rounded-[18px] border-2 border-[#dce9f6] bg-[#f8fbff] p-4 transition-colors hover:border-[#8cb5de]"
           >
-            <h3 className="text-base font-black text-[#103458]">{g.title}</h3>
-            <p className="text-xs font-extrabold text-[#125a9f]">
-              {g.variants} phương án nháp · Chờ duyệt D07
-            </p>
-            {"statuses" in g && (
-              <LearningCount value={g as CurriculumGroup & LearningCounts} />
-            )}
-            <p className="text-xs font-semibold text-[#3d526a]">
-              Các phương án chưa được coi là yêu cầu hoàn thành chính thức.
-            </p>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-[#103458]">{g.title}</h3>
+              <p className="text-xs font-extrabold text-[#125a9f]">
+                {g.variants} chủ đề thực hành
+              </p>
+              {"statuses" in g && (
+                <LearningCount
+                  value={g as CurriculumGroup & LearningCounts}
+                  compact
+                />
+              )}
+            </div>
             {g.can_preview && (
               <Link
                 href={`/curriculum/groups/${g.group_code}`}
-                className="inline-block min-h-11 py-2 text-sm font-extrabold text-[#125a9f] underline"
+                className="inline-flex min-h-11 items-center text-sm font-extrabold text-[#125a9f] underline"
               >
                 Đối chiếu {g.title}
               </Link>
@@ -116,7 +117,7 @@ export function GroupLearningDetail({ groupCode }: { groupCode: string }) {
   const variant = group?.variants.find((v) => v.activityCode === selected);
 
   return (
-    <main className="curriculum-scope mx-auto max-w-5xl space-y-5 p-4">
+    <div className="curriculum-scope mx-auto max-w-5xl space-y-5 p-4">
       <Link
         href="/curriculum"
         className="inline-block font-extrabold text-[#125a9f] underline"
@@ -224,6 +225,6 @@ export function GroupLearningDetail({ groupCode }: { groupCode: string }) {
           )}
         </>
       )}
-    </main>
+    </div>
   );
 }

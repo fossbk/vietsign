@@ -1,3 +1,4 @@
+const access = require('./examAccess.service');
 const db = require("../../../db");
 
 /**
@@ -6,6 +7,11 @@ const db = require("../../../db");
  */
 
 async function createQuestion(data, userId) {
+  const actor = await access.actorFor(userId);
+  if (!actor.canTeach) access.fail(403, 'Teacher access required');
+  if (data.class_room_id != null) await access.assertClassroom(actor, access.id(data.class_room_id), true);
+  validateAnswers({ ...data, question_type: data.question_type || 'ONE_ANSWER' });
+
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
@@ -56,8 +62,8 @@ async function createQuestion(data, userId) {
           "INSERT INTO answer (content, is_correct, video_location, question_id, created_by, created_date, modified_date) VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
           [
             ans.content,
-            ans.is_correct ? 1 : 0,
-            ans.video_location || null,
+            (ans.is_correct ?? ans.correct) ? 1 : 0,
+            ans.video_location || ans.videoLocation || null,
             questionId,
             userId || null,
           ],
@@ -69,38 +75,28 @@ async function createQuestion(data, userId) {
     return { id: questionId, content };
   } catch (err) {
     await connection.rollback();
-    throw { status: 500, message: err.message };
+    throw { status: err.status || 500, message: err.message };
   } finally {
     connection.release();
   }
 }
 
-async function getQuestions(filters) {
+async function getQuestions(filters, viewerId) {
   try {
-    const { page = 1, limit = 1000, class_room_id, class_room_ids } = filters;
-    const offset = (page - 1) * limit;
-
-    let whereClause = " WHERE 1=1";
-    const params = [];
-
-    // Filter by single class_room_id
-    if (class_room_id && class_room_id !== 0) {
-      whereClause += " AND (class_room_id = ? OR class_room_id IS NULL)";
-      params.push(class_room_id);
+    const actor = await access.actorFor(viewerId);
+    if (!actor.canTeach) access.fail(403, 'Question bank is restricted to teachers');
+    const { page, limit, offset } = access.pagination(filters);
+    const scope = access.scope(actor, 'question', true, true);
+    let whereClause = ` WHERE ${scope.sql}`;
+    const params = [...scope.params];
+    if (filters.class_room_id) { whereClause += ' AND (class_room_id=? OR class_room_id IS NULL)'; params.push(access.id(filters.class_room_id)); }
+    if (filters.class_room_ids) {
+      const ids = (Array.isArray(filters.class_room_ids) ? filters.class_room_ids : String(filters.class_room_ids).split(',')).map(access.id);
+      if (!ids.length) access.fail(400, 'Invalid classrooms');
+      whereClause += ` AND (class_room_id IN (${ids.map(() => '?').join(',')}) OR class_room_id IS NULL)`; params.push(...ids);
     }
-
-    // Filter by multiple class_room_ids (comma-separated or array)
-    if (class_room_ids) {
-      let classIdsArray = Array.isArray(class_room_ids)
-        ? class_room_ids.map((id) => parseInt(id))
-        : class_room_ids.split(",").map((id) => parseInt(id.trim()));
-
-      if (classIdsArray.length > 0) {
-        const placeholders = classIdsArray.map(() => "?").join(",");
-        whereClause += ` AND (class_room_id IN (${placeholders}) OR class_room_id IS NULL)`;
-        params.push(...classIdsArray);
-      }
-    }
+    if (filters.creatorId) { whereClause += ' AND created_by=?'; params.push(String(access.id(filters.creatorId))); }
+    if (filters.content) { whereClause += ' AND content LIKE ?'; params.push(`%${filters.content}%`); }
 
     // Get total count
     const [countRows] = await db.execute(
@@ -134,11 +130,13 @@ async function getQuestions(filters) {
       total: total,
     };
   } catch (err) {
-    throw { status: 500, message: err.message };
+    throw { status: err.status || 500, message: err.message };
   }
 }
 
-async function getQuestionById(questionId) {
+async function getQuestionById(questionId, viewerId) {
+  await access.assertResource(await access.actorFor(viewerId), questionId, true, true);
+
   try {
     const [results] = await db.execute(
       "SELECT * FROM question WHERE question_id = ?",
@@ -149,7 +147,7 @@ async function getQuestionById(questionId) {
 
     const q = results[0];
     const [answers] = await db.execute(
-      "SELECT answer_id as id, content, is_correct as correct, video_location as videoLocation FROM answer WHERE question_id = ?",
+      "SELECT answer_id as id, content, CAST(is_correct AS UNSIGNED) as correct, video_location as videoLocation FROM answer WHERE question_id = ?",
       [questionId],
     );
 
@@ -162,10 +160,18 @@ async function getQuestionById(questionId) {
   }
 }
 
-async function updateQuestion(questionId, data) {
+async function updateQuestion(questionId, data, viewerId) {
+  const actor = await access.actorFor(viewerId);
+  const current = await access.assertResource(actor, questionId, true, true);
+  data = { ...data, class_room_id: data.class_room_id ?? data.classroomId, question_type: data.question_type ?? data.questionType,
+    answers: data.answers ?? data.answerReqs };
+  if (data.class_room_id != null) await access.assertClassroom(actor, access.id(data.class_room_id), true);
+  validateAnswers({ ...data, question_type: data.question_type || current.question_type });
+
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    await assertUnused(connection, actor, questionId);
     const { content, explanation, class_room_id, question_type, answers } =
       data;
 
@@ -219,8 +225,8 @@ async function updateQuestion(questionId, data) {
           "INSERT INTO answer (content, is_correct, video_location, question_id, modified_date) VALUES (?, ?, ?, ?, NOW())",
           [
             ans.content,
-            ans.is_correct ? 1 : 0,
-            ans.video_location || null,
+            (ans.is_correct ?? ans.correct) ? 1 : 0,
+            ans.video_location || ans.videoLocation || null,
             questionId,
           ],
         );
@@ -231,67 +237,20 @@ async function updateQuestion(questionId, data) {
     return { success: true };
   } catch (err) {
     await connection.rollback();
-    throw { status: 500, message: err.message };
+    throw { status: err.status || 500, message: err.message };
   } finally {
     connection.release();
   }
 }
 
-async function deleteQuestionsByClassroom(classroomId) {
-  try {
-    const [result] = await db.execute(
-      "DELETE FROM question WHERE class_room_id = ?",
-      [classroomId],
-    );
-    return { success: true, affectedRows: result.affectedRows };
-  } catch (err) {
-    throw { status: 500, message: err.message };
-  }
-}
+async function deleteQuestion(questionId, viewerId) {
+  const actor = await access.actorFor(viewerId);
+  await access.assertResource(actor, questionId, true, true);
 
-async function getQuestionsByCreator(creatorId, limit, offset) {
-  try {
-    const [questions] = await db.execute(
-      "SELECT * FROM question WHERE created_by = ? ORDER BY question_id DESC LIMIT ? OFFSET ?",
-      [creatorId, parseInt(limit), parseInt(offset)],
-    );
-    return { data: questions, total: questions.length };
-  } catch (err) {
-    throw { status: 500, message: err.message };
-  }
-}
-
-async function searchQuestionsByContent(content, limit, offset) {
-  try {
-    const [questions] = await db.execute(
-      "SELECT * FROM question WHERE content LIKE ? ORDER BY question_id DESC LIMIT ? OFFSET ?",
-      [`%${content}%`, parseInt(limit), parseInt(offset)],
-    );
-    return { data: questions, total: questions.length };
-  } catch (err) {
-    throw { status: 500, message: err.message };
-  }
-}
-
-async function getQuestionStatistics(classroomId) {
-  try {
-    let query = "SELECT COUNT(*) as total FROM question";
-    const params = [];
-    if (classroomId) {
-      query += " WHERE class_room_id = ?";
-      params.push(classroomId);
-    }
-    const [rows] = await db.execute(query, params);
-    return rows[0];
-  } catch (err) {
-    throw { status: 500, message: err.message };
-  }
-}
-
-async function deleteQuestion(questionId) {
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    await assertUnused(connection, actor, questionId);
     await connection.execute("DELETE FROM answer WHERE question_id = ?", [
       questionId,
     ]);
@@ -303,20 +262,35 @@ async function deleteQuestion(questionId) {
     return { success: result.affectedRows > 0 };
   } catch (err) {
     await connection.rollback();
-    throw { status: 500, message: err.message };
+    throw { status: err.status || 500, message: err.message };
   } finally {
     connection.release();
   }
 }
 
+async function assertUnused(connection, actor, questionId) {
+  await connection.query('SELECT question_id FROM question WHERE question_id=? FOR UPDATE', [access.id(questionId)]);
+  await access.assertResource(actor, questionId, true, true, connection);
+  const [[mapping]] = await connection.query('SELECT exam_id FROM question_exam_mapping WHERE question_id=? LIMIT 1', [questionId]);
+  if (mapping) access.fail(409, 'This question is used in an exam; create a copy to edit it');
+}
+function validateAnswers(data) {
+  if (data.question_type !== undefined && !['ONE_ANSWER','MULTIPLE_ANSWERS'].includes(data.question_type)) access.fail(400, 'Invalid question type');
+  if (data.answers !== undefined) {
+    if (!Array.isArray(data.answers) || data.answers.length < 2 || data.answers.length > 50) access.fail(400, 'A question requires 2 to 50 answers');
+    for (const answer of data.answers) {
+      if (!answer || typeof answer.content !== 'string' || typeof (answer.is_correct ?? answer.correct) !== 'boolean') access.fail(400, 'Invalid answer');
+    }
+    const correct = data.answers.filter(a => a.is_correct ?? a.correct).length;
+    if (!correct || (data.question_type === 'ONE_ANSWER' && correct !== 1)) access.fail(400, 'Invalid correct answers');
+  }
+}
 module.exports = {
-  createQuestion,
-  getQuestions,
-  getQuestionById,
-  getQuestionsByCreator,
-  searchQuestionsByContent,
-  updateQuestion,
-  deleteQuestion,
-  deleteQuestionsByClassroom,
-  getQuestionStatistics,
+  createQuestion, getQuestions, getQuestionById, updateQuestion, deleteQuestion,
+  getQuestionsByCreator: (creatorId, limit, offset, viewerId) => getQuestions({ creatorId, limit, offset }, viewerId),
+  searchQuestionsByContent: (content, limit, offset, viewerId) => getQuestions({ content, limit, offset }, viewerId),
+  getQuestionStatistics: async (class_room_id, viewerId) => {
+    const result = await getQuestions({ class_room_id, limit: 1 }, viewerId);
+    return { total: result.total };
+  },
 };

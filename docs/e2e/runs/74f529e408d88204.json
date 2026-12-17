@@ -1,0 +1,295 @@
+{
+  "runId": "74f529e408d88204",
+  "mode": "development",
+  "createdAt": "2026-12-02T11:24:40.979Z",
+  "commit": "854dd2f686e6669ea2eb43834a8ced033780b0a8",
+  "sourceManifestSha256": "5d95f16ea2d701c76323744c265e9ce456590e8d9d1e85a6d02bec1f4b5ba9ff",
+  "schema": {
+    "source": "scripts/e2e/fixtures/schema.sql",
+    "sha256": "2dc7a045ba8f1401fd62422f927869201aaad02eec1f92d5532d951100da37d7",
+    "tables": [
+      "ai_practice_attempt",
+      "answer",
+      "class_learning_progress",
+      "class_room",
+      "class_student",
+      "class_teacher",
+      "contact",
+      "conversation",
+      "data_collection",
+      "exam",
+      "exam_attempt",
+      "friend_ship",
+      "group_member",
+      "introduction",
+      "learn_category",
+      "learn_item",
+      "learn_item_lesson",
+      "learn_item_vocabulary",
+      "lesson",
+      "message",
+      "mobile",
+      "organization",
+      "organization_manager",
+      "part",
+      "part_image",
+      "part_video",
+      "part_view",
+      "password_reset_tokens",
+      "permissions",
+      "question",
+      "question_exam_mapping",
+      "question_exam_user_mapping",
+      "role",
+      "role_permissions",
+      "sequence_table",
+      "student_profile",
+      "token",
+      "token_seq",
+      "tool",
+      "tool_chatbox_ai",
+      "tool_game",
+      "tool_notification",
+      "topic",
+      "user",
+      "user_exam_mapping",
+      "user_learn_progress",
+      "user_log",
+      "user_permissions",
+      "user_practice_mapping",
+      "user_statistic",
+      "user_vocabulary_progress",
+      "version",
+      "video_exam_mapping",
+      "vocabulary",
+      "vocabulary_exam_mapping",
+      "vocabulary_image",
+      "vocabulary_video",
+      "vocabulary_view"
+    ],
+    "migrations": [
+      {
+        "path": "database/migrations/20260904_add_auth_revoked_token.sql",
+        "sha256": "27f5b18eedc6637f1c1d7bf64117952462682072d601953d4bc76996e6da5100"
+      },
+      {
+        "path": "scripts/e2e/fixtures/learning.sql",
+        "sha256": "f96de5c567ecf36d025fc35a36d3eadd4dfa7e48d3e0cea5cdfd43b50a98cc7c"
+      }
+    ],
+    "scope": "Auth/classroom/topic/lesson learning; curriculum M1-M4 not seeded"
+  },
+  "counts": {
+    "passed": 20,
+    "timedOut": 2
+  },
+  "tests": [
+    {
+      "title": "ADMIN-ROLE-01 @api center admin cannot change another org or grant global role",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 384
+    },
+    {
+      "title": "ADMIN-ROLE-02 @api changing a multi-org user cannot overwrite outside membership",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 225
+    },
+    {
+      "title": "ADMIN-ROLE-03 @api allowed role changes persist; demotion removes permissions with existing token",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 222
+    },
+    {
+      "title": "ADMIN-ROLE-04 @api invalid role or ID leaves account unchanged",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 163
+    },
+    {
+      "title": "ADMIN-RESET-01 @api schoolAdmin cannot reset outside account or privileged admin",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 199
+    },
+    {
+      "title": "ADMIN-RESET-01 @api centerAdmin cannot reset outside account or privileged admin",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 200
+    },
+    {
+      "title": "ADMIN-RESET-02 @api legitimate reset hashes new password and rejects old password",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 285
+    },
+    {
+      "title": "ADMIN-RESET-03 @api invalid password types, deleted accounts and malformed IDs are rejected",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 245
+    },
+    {
+      "title": "ADMIN-BULK-01 @api mixed import keeps valid rows and denies unauthorized rows individually",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 157
+    },
+    {
+      "title": "ADMIN-BULK-02 @api malformed rows and size limits return controlled errors",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 79
+    },
+    {
+      "title": "ADMIN-STATS-01 @api statistics checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 380
+    },
+    {
+      "title": "ADMIN-STATS-01 @api vocabulary/recent-view checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 369
+    },
+    {
+      "title": "ADMIN-STATS-01 @api lesson/recent-view checks target user scope",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 369
+    },
+    {
+      "title": "ADMIN-TRACK-01 @api lesson tracking uses actual user and rejects inaccessible content",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 73
+    },
+    {
+      "title": "ADMIN-TRACK-01 @api vocabulary tracking uses actual user and rejects inaccessible content",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 72
+    },
+    {
+      "title": "ADMIN-ROLE-05 @api CENTER_ADMIN in A cannot use SCHOOL_ADMIN in B to change roles there",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 152
+    },
+    {
+      "title": "ADMIN-TRACK-02 @api concurrent views count once each and revocation filters history",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 259
+    },
+    {
+      "title": "ADMIN-SCHEMA-01 @api history migration is repeatable without losing recorded views",
+      "file": "user-admin.api.spec.ts",
+      "kind": "supporting-api",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 70
+    },
+    {
+      "title": "ADMIN-UI-01 @ui authorized password reset supports new login and rejects old password",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "unexpected",
+      "status": "timedOut",
+      "attempts": 1,
+      "durationMs": 60161
+    },
+    {
+      "title": "ADMIN-UI-02 @ui reset denied after account moves out of scope shows an error",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "unexpected",
+      "status": "timedOut",
+      "attempts": 1,
+      "durationMs": 60124
+    },
+    {
+      "title": "ADMIN-UI-03 @ui role demotion persists and old token loses teacher permission",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 1683
+    },
+    {
+      "title": "ADMIN-UI-04 @ui Excel import reports per-row outcome and persists only valid student",
+      "file": "user-admin.spec.ts",
+      "kind": "browser-ui",
+      "outcome": "expected",
+      "status": "passed",
+      "attempts": 1,
+      "durationMs": 2983
+    }
+  ],
+  "cleanupVerified": true,
+  "rawArtifacts": "frontend/test-results/web/74f529e408d88204/",
+  "limits": [
+    "Only the test cases listed in this report",
+    "Chromium desktop",
+    "No live AI/Supabase/email",
+    "No physical device checks",
+    "Not a production release sign-off"
+  ]
+}

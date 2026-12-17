@@ -30,7 +30,6 @@ const {
 
 const { authRequired } = require("../middleware/auth.middleware");
 const checkOrgRole = require("../middleware/orgRole.middleware");
-const checkOrgScope = require("../middleware/orgScope.middleware");
 
 const router = express.Router();
 
@@ -108,7 +107,6 @@ router.post(
   "/teachers",
   authRequired,
   checkOrgRole(["SUPER_ADMIN", "CENTER_ADMIN", "SCHOOL_ADMIN"]),
-  checkOrgScope(),
   createTeacher,
 );
 
@@ -179,7 +177,6 @@ router.get("/lesson/recent-view/:userId", authRequired, getUserStatistics);
 router.put(
   "/:id/change-role",
   authRequired,
-  checkOrgRole(["SUPER_ADMIN", "CENTER_ADMIN"]),
   changeUserRole
 );
 
@@ -187,14 +184,13 @@ router.put(
 router.put(
   "/:id/reset-password",
   authRequired,
-  checkOrgRole(["SUPER_ADMIN", "CENTER_ADMIN", "SCHOOL_ADMIN"]),
   resetUserPassword
 );
 
 router.put(
   "/:id",
   authRequired,
-  checkOrgRole(["SUPER_ADMIN", "CENTER_ADMIN"]),
+  checkOrgRole(["SUPER_ADMIN", "CENTER_ADMIN", "SCHOOL_ADMIN"]),
   updateUser
 );
 

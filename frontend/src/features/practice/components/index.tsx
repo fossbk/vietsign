@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { Spin } from "antd";
 import {
   Hand,
   Type,
@@ -18,7 +20,15 @@ export * from "./AiPractice";
 export * from "./SentencePractice";
 export * from "./SpellingPractice";
 export * from "./WordPractice";
-import PracticeData from "./PracticeData";
+
+const PracticeData = dynamic(() => import("./PracticeData"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex min-h-[420px] items-center justify-center">
+      <Spin size="large" />
+    </div>
+  ),
+});
 
 // Sample sentences count
 const sampleSentencesCount = 10;

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { CurriculumAttempt } from "@/domain/entities/Curriculum";
 import Model from "@/domain/entities/CurriculumReview";
@@ -15,23 +16,13 @@ export function FeedbackPanel({
   attempt: CurriculumAttempt;
   reload: () => Promise<void>;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<string | null>(null);
   const review = attempt.review;
   if (!review) return null;
-
-  if (review.scope === "self_study_draft") {
-    return (
-      <p
-        role="note"
-        className="rounded-[16px] border-2 border-[#f3d47c] bg-[#fff0ce] p-4 text-sm font-bold text-[#794208]"
-      >
-        Bài tự học giữ ở bản nháp; chưa phân công người chấm. Video và lịch sử
-        của bạn vẫn được lưu.
-      </p>
-    );
-  }
+  if (review.scope === "self_study_draft") return null;
 
   const resubmit = async () => {
     setBusy(true);
@@ -39,12 +30,16 @@ export function FeedbackPanel({
     request.current ||= crypto.randomUUID();
     try {
       const child = await Model.resubmit(attempt.attemptId, request.current);
-      window.location.assign(`/curriculum/attempts/${child.attemptId}`);
+      router.push(`/curriculum/attempts/${child.attemptId}`);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
     }
   };
+
+  const pendingCount = review.items.filter(
+    (i) => i.status === "pending_review",
+  ).length;
 
   return (
     <section
@@ -52,15 +47,9 @@ export function FeedbackPanel({
       className="space-y-3 rounded-[20px] border-2 border-[#b9d7fb] bg-[#eaf4ff] p-4 text-[#103458] sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-black">
-            Nhận xét từng mục · Lớp {review.classId}
-          </h3>
-          <p className="text-xs font-semibold text-[#3d526a]">
-            Nhận xét cho lượt thực hành nháp, chưa quy đổi điểm hoặc sao chính
-            thức.
-          </p>
-        </div>
+        <h3 className="text-lg font-black">
+          Nhận xét từng mục · Lớp {review.classId}
+        </h3>
         <button
           type="button"
           className={curBtnSecondary}
@@ -87,6 +76,9 @@ export function FeedbackPanel({
         .filter((i) => i.history.length)
         .map((item) => {
           const latest = item.history.at(-1)!;
+          const taskLabel =
+            attempt.config.tasks.find((t) => t.id === item.taskId)?.label ||
+            item.taskId;
           return (
             <details
               key={item.taskId}
@@ -94,11 +86,10 @@ export function FeedbackPanel({
               open={item.status === "needs_revision"}
             >
               <summary className="cursor-pointer font-black text-[#103458]">
-                {attempt.config.tasks.find((t) => t.id === item.taskId)?.label}{" "}
-                ·{" "}
+                {taskLabel} ·{" "}
                 {item.status === "needs_revision"
                   ? "Cần làm lại"
-                  : "Giáo viên ghi nhận đạt (nháp)"}
+                  : "Giáo viên ghi nhận đạt"}
               </summary>
               <p className="mt-2 whitespace-pre-wrap text-sm font-semibold text-[#192c44]">
                 {latest.comment || "Giáo viên đã ghi nhận mục này."}
@@ -127,6 +118,18 @@ export function FeedbackPanel({
             </details>
           );
         })}
+
+      {review.status === "needs_revision" &&
+        !review.canResubmit &&
+        pendingCount > 0 && (
+          <p
+            role="note"
+            className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+          >
+            Giáo viên đang tiếp tục nhận xét {pendingCount} mục còn lại. Nút nộp
+            lại sẽ mở sau khi nhận xét đủ tất cả các mục.
+          </p>
+        )}
 
       {review.canResubmit && (
         <button

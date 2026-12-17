@@ -58,7 +58,8 @@ test('F6 HTTP parser, authentication, editor permissions and validation share pr
     };
     const stubs = [
         ['../src/db', db],
-        ['../src/services/tokenRevocation.service', {isUserActive:async id=>id!==4, isTokenRevoked:async token=>jwt.decode(token).revoked===true}],
+        ['../src/services/tokenRevocation.service', {isTokenRevoked:async token=>jwt.decode(token).revoked===true}],
+        ['../src/services/accountSecurity.service', {sessionIsCurrent:async payload=>payload.user_id!==4}],
         ['../src/utils/minio', {minioClient:{},bucketName:'fixture',practiceBucketName:'fixture-private'}],
     ];
     for(const [name,exports] of stubs) {const id=require.resolve(name),old=require.cache[id];require.cache[id]={id,filename:id,loaded:true,exports};t.after(()=>{if(old)require.cache[id]=old;else delete require.cache[id];});}

@@ -46,6 +46,8 @@ export function UserManagementDetail() {
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<UserItem>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Modals
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -53,6 +55,8 @@ export function UserManagementDetail() {
   const [isResetPasswordModalOpen, setIsResetPasswordModalOpen] =
     useState(false);
   const [newPassword, setNewPassword] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -62,8 +66,8 @@ export function UserManagementDetail() {
         fetchAllOrganizations(),
       ]);
 
+      setUser(userData || null);
       if (userData) {
-        setUser(userData);
         setEditForm({ ...userData });
       }
       setFacilities(orgsData);
@@ -88,6 +92,8 @@ export function UserManagementDetail() {
 
   const handleSave = async () => {
     if (user && editForm) {
+      setSaveError(null);
+      setIsSaving(true);
       try {
         // Check if role changed
         if (editForm.role && editForm.role !== user.role) {
@@ -120,6 +126,9 @@ export function UserManagementDetail() {
         setIsEditing(false);
       } catch (error) {
         console.error("Failed to update user", error);
+        setSaveError("Không thể lưu thay đổi. Vui lòng kiểm tra quyền truy cập và thử lại.");
+      } finally {
+        setIsSaving(false);
       }
     }
   };
@@ -157,7 +166,9 @@ export function UserManagementDetail() {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (user && newPassword) {
+    if (user && newPassword && !isResettingPassword) {
+      setResetError(null);
+      setIsResettingPassword(true);
       try {
         await resetPassword(user.id, newPassword);
         setIsResetPasswordModalOpen(false);
@@ -165,6 +176,9 @@ export function UserManagementDetail() {
         alert("Đã reset mật khẩu thành công!");
       } catch (error) {
         console.error("Failed to reset password", error);
+        setResetError("Không thể đặt lại mật khẩu. Vui lòng kiểm tra quyền truy cập và thử lại.");
+      } finally {
+        setIsResettingPassword(false);
       }
     }
   };
@@ -237,6 +251,7 @@ export function UserManagementDetail() {
 
         {/* Info Section */}
         <div className="p-8">
+          {saveError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-red-700">{saveError}</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <label className="text-sm font-semibold text-gray-700">
@@ -444,6 +459,7 @@ export function UserManagementDetail() {
               </button>
               <button
                 onClick={handleSave}
+                disabled={isSaving}
                 className="px-6 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors font-medium flex items-center gap-2"
               >
                 <Save size={18} />
@@ -453,7 +469,10 @@ export function UserManagementDetail() {
           ) : (
             <>
               <button
-                onClick={() => setIsResetPasswordModalOpen(true)}
+                onClick={() => {
+                  setResetError(null);
+                  setIsResetPasswordModalOpen(true);
+                }}
                 className="px-6 py-2.5 border border-gray-200 text-gray-700 rounded-xl hover:bg-white transition-colors font-medium flex items-center gap-2"
                 title="Reset mật khẩu"
               >
@@ -517,6 +536,9 @@ export function UserManagementDetail() {
         title="Reset mật khẩu"
       >
         <form className="space-y-4" onSubmit={handleResetPassword}>
+          {resetError && (
+            <p role="alert" className="text-sm text-red-600">{resetError}</p>
+          )}
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-gray-700">
               Mật khẩu mới <span className="text-red-500">*</span>
@@ -540,6 +562,7 @@ export function UserManagementDetail() {
             </button>
             <button
               type="submit"
+              disabled={isResettingPassword}
               className="flex-1 px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors font-medium shadow-sm"
             >
               Lưu

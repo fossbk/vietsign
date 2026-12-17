@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +17,7 @@ import {
   AttemptFeedback,
   AttemptTask,
   CurriculumAttempt,
+  TaskPresentation,
 } from "@/domain/entities/Curriculum";
 import { CountingPrompt, LearningItemRenderer } from "./LearningItemRenderer";
 import { taskDone } from "./useCurriculumAttempt";
@@ -27,6 +29,7 @@ import {
 import {
   FlipCardIcon,
   MiniProgressPills,
+  ReactionBanner,
   ReactionFace,
 } from "../CurriculumVisuals";
 
@@ -42,11 +45,34 @@ export interface GameProps {
   send: Send;
 }
 
-/** Shared button class exported for sibling curriculum views */
+/** Shared button classes exported for sibling curriculum views */
 export const button = curBtnSecondary;
+export const primaryButton = curBtnPrimary;
+export const subtleButton = curBtnSecondary;
 
 const latest = (a: CurriculumAttempt, id: string) =>
   a.answers.filter((r) => r.taskId === id).at(-1);
+
+function hasMissingMedia(p?: TaskPresentation): boolean {
+  if (!p) return false;
+  if (p.missing) return true;
+  return Boolean(
+    p.parts?.some(hasMissingMedia) ||
+      p.objects?.some((o) => hasMissingMedia(o.presentation)) ||
+      p.angles?.some(hasMissingMedia) ||
+      hasMissingMedia(p.background) ||
+      hasMissingMedia(p.highlightVideo),
+  );
+}
+
+function safeSaveDraft(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 /** Mouse drag, touch drag and keyboard tap-to-place share one target action. */
 export function TransferButton({
@@ -112,6 +138,7 @@ export function TransferButton({
             ?.closest<HTMLElement>("[data-drop-id]");
           if (target?.dataset.dropId) onDrop(target.dataset.dropId);
           e.preventDefault();
+          gesture.current = null;
         }
       }}
       onClick={() => {
@@ -153,11 +180,16 @@ export function FlipCards({ attempt, tasks, busy, send }: GameProps) {
       {tasks.map((t) => {
         const isOpen = open.has(t.id);
         const done = taskDone(attempt, t);
-        const cardTitle = t.label || t.id;
+        const cardTitle = (t.label || t.id).trim();
+        const duplicateFrontText =
+          !isOpen &&
+          t.prompt.type === "text" &&
+          (t.prompt.content || "").trim() === cardTitle;
+
         return (
           <article
             key={t.id}
-            className={`flex flex-col justify-between gap-3 rounded-[20px] border-2 p-4 transition-all ${
+            className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[20px] border-2 p-4 transition-all ${
               isOpen
                 ? "border-[#125a9f] bg-[#f4f9ff] ring-4 ring-[#d9ecff] shadow-[0_6px_0_#c6dff8]"
                 : done
@@ -190,15 +222,23 @@ export function FlipCards({ attempt, tasks, busy, send }: GameProps) {
               </span>
             </h3>
 
-            <div className="flex-1">
+            <div className="flex min-w-0 flex-1 items-center justify-center">
               {isOpen ? (
                 <LearningItemRenderer value={t.sample || t.prompt} />
               ) : (
                 <div
                   onClick={() => toggleCard(t)}
-                  className="cursor-pointer rounded-[14px] transition-transform active:scale-[0.99]"
+                  className="w-full cursor-pointer rounded-[14px] transition-transform active:scale-[0.99]"
                 >
-                  <LearningItemRenderer value={t.prompt} />
+                  {duplicateFrontText ? (
+                    <div className="flex min-h-32 w-full flex-col items-center justify-center rounded-[14px] bg-[#e5f1ff]/75 p-4 text-center">
+                      <span className="text-4xl font-black text-[#103458] sm:text-5xl">
+                        {t.prompt.content}
+                      </span>
+                    </div>
+                  ) : (
+                    <LearningItemRenderer value={t.prompt} />
+                  )}
                 </div>
               )}
             </div>
@@ -229,6 +269,7 @@ export function FlipCards({ attempt, tasks, busy, send }: GameProps) {
  */
 export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [hintMsg, setHintMsg] = useState("");
   const [wrongPair, setWrongPair] = useState<{
     leftId: string;
     rightId: string;
@@ -241,7 +282,10 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
 
   const puzzle = attempt.config.game_type === "JigsawPuzzleGame";
   const options = tasks[0]?.options || [];
-  const solved = tasks.filter((t) => taskDone(attempt, t));
+  const isMatched = (t: AttemptTask) =>
+    attempt.answers.some((a) => a.taskId === t.id && a.correct === true);
+  const isExhausted = (t: AttemptTask) => !isMatched(t) && taskDone(attempt, t);
+  const solved = tasks.filter(isMatched);
   const selectedTask = tasks.find((t) => t.id === selected);
   const matches = solved.map((t) => ({
     task: t,
@@ -251,6 +295,9 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
   const key = matches
     .map((m) => `${m.task.id}:${m.answer?.choiceIds?.[0]}`)
     .join("|");
+  const missingAny =
+    tasks.some((t) => hasMissingMedia(t.prompt)) ||
+    options.some((o) => hasMissingMedia(o.presentation));
   const allMatched = tasks.length > 0 && solved.length === tasks.length;
 
   useLayoutEffect(() => {
@@ -290,6 +337,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
   }, [key, puzzle]);
 
   const connect = async (t: AttemptTask, id: string) => {
+    setHintMsg("");
     const result = await send(t, { choiceIds: [id] });
     if (result) {
       if (result.correct === false) {
@@ -305,16 +353,39 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
     }
   };
 
+  const matchedText = (t: AttemptTask) => {
+    const targetId = matches.find((m) => m.task.id === t.id)?.answer
+      ?.choiceIds?.[0];
+    const opt = options.find((o) => o.id === targetId);
+    if (opt?.presentation.type === "text" && opt.presentation.content) {
+      return opt.presentation.content;
+    }
+    if (opt?.presentation.label) return opt.presentation.label;
+    if (t.prompt.type === "text" && t.prompt.content) return t.prompt.content;
+    if (t.label) return t.label;
+    return "";
+  };
+
   return (
     <div className="space-y-4">
+      {missingAny && (
+        <p
+          role="note"
+          className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+        >
+          Một số ảnh/video học liệu trong lượt này đang được bổ sung.
+        </p>
+      )}
+
       {/* Dynamic visual hint bar with Smiley / Frown feedback */}
       <div
+        role="status"
         className={`flex items-center justify-center gap-2.5 rounded-[14px] border-2 px-4 py-2.5 text-center text-sm font-extrabold ${
           allMatched
             ? "border-[#258767] bg-[#e1f7ea] text-[#126048]"
             : wrongPair
               ? "border-[#a76620] bg-[#fff0ce] text-[#794208]"
-              : selectedTask
+              : selectedTask || hintMsg
                 ? "border-[#125a9f] bg-[#e5f1ff] text-[#103458]"
                 : "border-[#dce9f6] bg-[#f4f9fe] text-[#3d526a]"
         }`}
@@ -322,7 +393,9 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
         {allMatched ? (
           <>
             <ReactionFace mood="smile" size={30} />
-            <span>Đúng rồi! Đã ghép đủ {solved.length}/{tasks.length} cặp!</span>
+            <span>
+              Đúng rồi! Đã ghép đủ {solved.length}/{tasks.length} cặp!
+            </span>
           </>
         ) : wrongPair ? (
           <>
@@ -331,9 +404,10 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
           </>
         ) : selectedTask ? (
           <span>
-            ☝ Đang chọn <strong>{selectedTask.label || selectedTask.id}</strong>{" "}
-            — hãy chạm vào thẻ bên phải để nối!
+            ☝ Đang chọn vế trái — chạm nút “Nối” ở cột bên phải để ghép!
           </span>
+        ) : hintMsg ? (
+          <span>☝ {hintMsg}</span>
         ) : (
           <span>
             ☝{" "}
@@ -345,7 +419,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
       </div>
 
       {/* Column headers matching demo */}
-      <div className="grid grid-cols-2 gap-x-5 md:gap-x-14">
+      <div className="grid grid-cols-2 gap-x-4 sm:gap-x-8 md:gap-x-14">
         <div className="flex items-center justify-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#125a9f] text-xs font-black text-white">
             1
@@ -364,7 +438,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
 
       <div
         ref={box}
-        className="relative grid grid-cols-2 gap-x-5 gap-y-4 md:gap-x-14"
+        className="relative grid grid-cols-2 gap-x-4 gap-y-4 sm:gap-x-8 md:gap-x-14"
       >
         {!puzzle && (
           <svg
@@ -385,35 +459,40 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
         )}
 
         {/* Left Column */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {tasks.map((t) => {
+            const matched = isMatched(t);
+            const exhausted = isExhausted(t);
             const isDone = taskDone(attempt, t);
             const isSelected = selected === t.id;
-            const isWrong = wrongPair?.leftId === t.id && !isDone;
+            const isWrong = wrongPair?.leftId === t.id && !matched;
+            const mergedLabel = matched ? matchedText(t) : "";
+
             return (
               <article
                 ref={(el) => {
                   left.current[t.id] = el;
                 }}
                 key={t.id}
-                className={`relative space-y-2.5 border-2 p-3 transition-all ${
-                  puzzle ? "rounded-l-[24px] rounded-r-xl border-dashed" : "rounded-[18px]"
+                className={`relative flex min-w-0 flex-col justify-between gap-2.5 overflow-hidden border-2 p-3 transition-all ${
+                  puzzle
+                    ? "rounded-l-[24px] rounded-r-xl border-dashed"
+                    : "rounded-[18px]"
                 } ${
                   isSelected
                     ? "border-[#125a9f] bg-[#e5f1ff] ring-4 ring-[#cce5ff]"
-                    : isDone
+                    : matched
                       ? "border-[#258767] bg-[#e1f7ea]"
-                      : isWrong
+                      : exhausted || isWrong
                         ? "border-[#a76620] bg-[#fff0ce]"
                         : "border-[#c8d9e9] bg-white shadow-[0_3px_0_#d5e5f3]"
                 }`}
               >
-                {/* Connector dot on right edge */}
                 {puzzle ? (
                   <span
                     aria-hidden="true"
                     className={`absolute -right-3 top-1/2 h-6 w-6 -translate-y-1/2 rounded-full border-2 border-dashed ${
-                      isDone
+                      matched
                         ? "border-[#258767] bg-[#e1f7ea]"
                         : "border-[#9bb8d6] bg-white"
                     }`}
@@ -422,7 +501,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   <span
                     aria-hidden="true"
                     className={`absolute -right-2 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 border-white transition-all ${
-                      isDone
+                      matched
                         ? "bg-[#126048]"
                         : isSelected
                           ? "bg-[#125a9f] ring-4 ring-[#a9d1f7]"
@@ -431,20 +510,21 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   />
                 )}
 
-                <LearningItemRenderer value={t.prompt} compact />
+                <LearningItemRenderer value={t.prompt} compact hideLabel />
 
-                {puzzle && isDone && (
+                {puzzle && matched && (
                   <p className="flex items-center gap-2 rounded-xl bg-[#c9f0db] px-3 py-2 text-sm font-black text-[#126048]">
                     <ReactionFace mood="smile" size={24} animated={false} />
                     <span>
-                      ✓ Hai mảnh đã ghép:{" "}
-                      {options.find(
-                        (o) =>
-                          o.id ===
-                          matches.find((m) => m.task.id === t.id)?.answer
-                            ?.choiceIds?.[0],
-                      )?.presentation.content || t.label}
+                      ✓ Hai mảnh đã ghép{mergedLabel ? `: ${mergedLabel}` : ""}
                     </span>
+                  </p>
+                )}
+
+                {exhausted && (
+                  <p className="flex items-center gap-1.5 rounded-xl bg-[#fde3b0] px-2.5 py-1.5 text-xs font-black text-[#794208]">
+                    <ReactionFace mood="frown" size={22} animated={false} />
+                    <span>✗ Đã hết lượt thử cho thẻ này</span>
                   </p>
                 )}
 
@@ -452,10 +532,13 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   label={`Chọn vế trái ${t.label || t.id}`}
                   dragValue={t.id}
                   disabled={busy || isDone}
-                  onDragBegin={() => {}}
+                  onDragBegin={() => {
+                    setHintMsg("");
+                  }}
                   onSelect={() => {
+                    setHintMsg("");
                     setWrongPair(null);
-                    setSelected(t.id);
+                    setSelected((prev) => (prev === t.id ? null : t.id));
                   }}
                   onDrop={(id) => {
                     void connect(t, id);
@@ -463,18 +546,20 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   className={`w-full ${
                     isSelected
                       ? "!border-[#0f4d8a] !bg-[#125a9f] !text-white"
-                      : isDone
+                      : matched
                         ? "!border-[#258767] !bg-[#d1f3e0] !text-[#126048] !opacity-100"
                         : ""
                   }`}
                 >
-                  {isDone ? (
+                  {matched ? (
                     <>
                       <ReactionFace mood="smile" size={24} animated={false} />
                       <span>✓ Đã ghép</span>
                     </>
+                  ) : exhausted ? (
+                    <span>Hết lượt thử</span>
                   ) : isSelected ? (
-                    <span>Đang chọn…</span>
+                    <span>✓ Đang chọn (chạm để hủy)</span>
                   ) : (
                     <span>Chọn / kéo mảnh</span>
                   )}
@@ -485,7 +570,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
         </div>
 
         {/* Right Column */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {options.map((o) => {
             const isUsed = used.has(o.id);
             const isWrong = wrongPair?.rightId === o.id && !isUsed;
@@ -510,8 +595,10 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                     void connect(source, o.id);
                   }
                 }}
-                className={`relative space-y-2.5 border-2 p-3 transition-all ${
-                  puzzle ? "rounded-l-xl rounded-r-[24px] border-dashed" : "rounded-[18px]"
+                className={`relative flex min-w-0 flex-col justify-between gap-2.5 overflow-hidden border-2 p-3 transition-all ${
+                  puzzle
+                    ? "rounded-l-xl rounded-r-[24px] border-dashed"
+                    : "rounded-[18px]"
                 } ${
                   isUsed
                     ? "border-[#258767] bg-[#e1f7ea]"
@@ -535,7 +622,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   />
                 )}
 
-                <LearningItemRenderer value={o.presentation} compact />
+                <LearningItemRenderer value={o.presentation} compact hideLabel />
 
                 <button
                   type="button"
@@ -543,6 +630,7 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
                   aria-disabled={!selectedTask || busy || isUsed}
                   onClick={() => {
                     if (selectedTask) void connect(selectedTask, o.id);
+                    else setHintMsg("Hãy chọn một thẻ ở cột bên trái trước.");
                   }}
                   aria-label={`Ghép với ${
                     o.presentation.label || o.presentation.content || "thẻ phải"
@@ -583,7 +671,10 @@ export function MatchingBoard({ attempt, tasks, busy, send }: GameProps) {
       </div>
 
       {solved.length > 0 && (
-        <p role="status" className="text-center text-sm font-extrabold text-[#126048]">
+        <p
+          role="status"
+          className="text-center text-sm font-extrabold text-[#126048]"
+        >
           Đã ghép đúng {solved.length}/{tasks.length} cặp.
         </p>
       )}
@@ -604,45 +695,48 @@ export function TaskSteps({
     const n = tasks.findIndex((t) => !taskDone(attempt, t));
     return n < 0 ? 0 : n;
   });
-  const current = tasks[index];
+  const safeIndex = Math.min(index, Math.max(0, tasks.length - 1));
+  const current = tasks[safeIndex];
+  if (!current) return null;
+  const currentDone = taskDone(attempt, current);
 
   return (
     <div className="space-y-5">
       {tasks.length > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-black text-[#103458]">
-            Mục {index + 1}/{tasks.length}
+            Mục {safeIndex + 1}/{tasks.length}
           </p>
           <MiniProgressPills
             items={tasks.map((t, idx) => ({
               id: t.id,
               done: taskDone(attempt, t),
-              current: idx === index,
+              current: idx === safeIndex,
             }))}
           />
         </div>
       )}
 
-      {children(current, index)}
+      {children(current, safeIndex)}
 
       {tasks.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e4eef7] pt-3">
           <button
             type="button"
             className={curBtnSecondary}
-            disabled={busy || index === 0}
-            onClick={() => setIndex((i) => i - 1)}
+            disabled={busy || safeIndex === 0}
+            onClick={() => setIndex((i) => Math.max(0, i - 1))}
           >
             <ArrowLeft size={17} aria-hidden="true" />
             <span className="sr-only">← </span>
             <span>Mục trước</span>
           </button>
-          {index < tasks.length - 1 && (
+          {safeIndex < tasks.length - 1 && (
             <button
               type="button"
-              className={curBtnPrimary}
-              disabled={busy || !taskDone(attempt, current)}
-              onClick={() => setIndex((i) => i + 1)}
+              className={currentDone ? curBtnPrimary : curBtnSecondary}
+              disabled={busy || !currentDone}
+              onClick={() => setIndex((i) => Math.min(tasks.length - 1, i + 1))}
             >
               <span>Mục tiếp theo</span>
               <span className="sr-only"> →</span>
@@ -677,9 +771,34 @@ export function QuizTask({
   ];
   const hint = last?.correct === false && !done;
   const ready = !task.requireCount || counted.length === task.prompt.count;
+  const optionCount = task.options?.length || 0;
+  const missingAny =
+    hasMissingMedia(task.prompt) ||
+    Boolean(task.options?.some((o) => hasMissingMedia(o.presentation)));
+  const gridCols =
+    optionCount === 2
+      ? "grid gap-4 sm:grid-cols-2"
+      : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+
+  const submitChoice = async () => {
+    if (!selected) return;
+    const result = await send(task, { choiceIds: [selected] });
+    if (result && result.correct === false && !result.terminal) {
+      setSelected(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
+      {missingAny && (
+        <p
+          role="note"
+          className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+        >
+          Một số ảnh/video học liệu trong câu hỏi này đang được bổ sung.
+        </p>
+      )}
+
       {/* Step 1: Prompt */}
       <div className="space-y-3">
         <div className="flex items-center justify-center gap-2">
@@ -704,6 +823,7 @@ export function QuizTask({
               value={task.prompt}
               hint={hint}
               replayToken={hint ? last?.tries || 0 : 0}
+              hideLabel
             />
           )}
         </div>
@@ -722,13 +842,7 @@ export function QuizTask({
           </span>
         </legend>
 
-        <div
-          className={`grid gap-4 ${
-            (task.options?.length || 0) === 2
-              ? "sm:grid-cols-2"
-              : "sm:grid-cols-2 md:grid-cols-3"
-          }`}
-        >
+        <div className={gridCols}>
           {task.options?.map((o) => {
             const isCorrectOpt = Boolean(
               last?.correctOptionIds?.includes(o.id) ||
@@ -742,7 +856,7 @@ export function QuizTask({
             return (
               <article
                 key={o.id}
-                className={`flex flex-col justify-between gap-3 rounded-[20px] border-2 p-3.5 transition-all ${
+                className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[20px] border-2 p-3.5 transition-all ${
                   isCorrectOpt
                     ? "border-[#258767] bg-[#e1f7ea] shadow-[0_4px_0_#b6e6cd]"
                     : isWrongOpt
@@ -760,6 +874,7 @@ export function QuizTask({
                       ? last.tries || 0
                       : 0
                   }
+                  hideLabel
                 />
 
                 <button
@@ -825,11 +940,28 @@ export function QuizTask({
           className={`${curBtnPrimary} w-full py-3.5 text-base`}
           disabled={busy || !selected || !ready}
           onClick={() => {
-            if (selected) void send(task, { choiceIds: [selected] });
+            void submitChoice();
           }}
         >
           Kiểm tra đáp án
         </button>
+      )}
+
+      {last?.correct === true && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="smile"
+          title="✓ Đúng rồi! Giỏi quá!"
+        />
+      )}
+
+      {last?.correct === false && !last.exhausted && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="frown"
+          title="Chưa đúng, hãy thử lại nhé!"
+          subtitle="Em đừng lo, thử chọn lại một lần nữa nào!"
+        />
       )}
 
       {last?.remainingTries !== undefined &&
@@ -841,12 +973,12 @@ export function QuizTask({
         )}
 
       {last?.exhausted && (
-        <p
-          role="status"
-          className="rounded-xl border border-[#f3d47c] bg-[#fff0ce] px-4 py-2.5 text-center text-sm font-bold text-[#794208]"
-        >
-          Đã hết lượt chọn. Hãy xem đáp án được đánh dấu rồi tiếp tục.
-        </p>
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="frown"
+          title="Đã hết lượt chọn."
+          subtitle="Hãy xem đáp án được đánh dấu rồi tiếp tục."
+        />
       )}
     </div>
   );
@@ -892,136 +1024,166 @@ export function SequenceTask({
       ) || []
     );
   });
-  const [selected, setSelected] = useState<string | null>(null);
+  const [targetSlot, setTargetSlot] = useState<number | null>(null);
   const done = taskDone(attempt, task);
 
   const place = (id: string, index?: number) => {
     if (busy || done) return;
     setSlots((prev) => {
       const next = prev.map((old, i) => locked[i] || old);
-      const target = index ?? next.findIndex((v) => v === null);
+      const target =
+        index ??
+        (targetSlot !== null &&
+        !locked[targetSlot] &&
+        next[targetSlot] === null
+          ? targetSlot
+          : next.findIndex((v) => v === null));
       if (target < 0 || locked[target] || next.includes(id)) return next;
       next[target] = id;
       return next;
     });
-    setSelected(null);
+    setTargetSlot(null);
   };
 
   const options = task.options || [];
+  const missingAny =
+    hasMissingMedia(task.prompt) ||
+    options.some((o) => hasMissingMedia(o.presentation));
 
   useEffect(() => {
-    if (done) sessionStorage.removeItem(draftKey);
-    else sessionStorage.setItem(draftKey, JSON.stringify(slots));
+    safeSaveDraft(draftKey, done ? null : JSON.stringify(slots));
   }, [draftKey, done, slots]);
+
+  const slotGridClass =
+    slots.length <= 5
+      ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+      : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5";
 
   return (
     <div className="space-y-5">
       <div className="mx-auto max-w-xl rounded-[18px] border-2 border-[#dce9f6] bg-[#f4f9fe] p-4">
-        <LearningItemRenderer value={task.prompt} />
+        <LearningItemRenderer value={task.prompt} hideLabel />
       </div>
 
       <p className="text-center text-sm font-extrabold text-[#3d526a]">
-        ☝ Chọn hoặc kéo thẻ vào ô trống. Các ô có khóa sẽ được giữ lại.
+        ☝ Chọn thẻ để xếp vào ô trống tiếp theo, chạm một ô trống trước để đặt
+        vào đúng vị trí, hoặc kéo thẻ thả vào ô. Các ô có khóa sẽ được giữ lại.
       </p>
 
+      {missingAny && (
+        <p
+          role="note"
+          className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+        >
+          Một số ảnh/video học liệu trong dãy này đang được bổ sung.
+        </p>
+      )}
+
       {/* Target slots */}
-      <div className="flex flex-wrap items-end justify-center gap-3 rounded-[20px] border-2 border-[#dce9f6] bg-[#f8fbff] p-4">
+      <div
+        className={`${slotGridClass} rounded-[20px] border-2 border-[#dce9f6] bg-[#f8fbff] p-4`}
+      >
         {slots.map((id, index) => {
+          const option = id ? options.find((o) => o.id === id) : null;
           const isLocked = Boolean(locked[index]);
+          const isTargeted = targetSlot === index && !id && !isLocked;
           return (
             <div
               key={index}
-              style={
-                task.staircase
-                  ? { paddingBottom: Math.min(index * 7, 63) }
-                  : undefined
-              }
-            >
-              <div
-                data-drop-id={String(index)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const dragged = e.dataTransfer.getData(
-                    "application/vietsign-option",
-                  );
-                  if (dragged) place(dragged, index);
-                  else if (selected) place(selected, index);
-                }}
-                className={`min-w-28 space-y-2 rounded-[16px] border-2 border-dashed p-2.5 transition-all ${
-                  isLocked
-                    ? "border-[#258767] bg-[#e1f7ea]"
+              data-drop-id={String(index)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const dragged =
+                  e.dataTransfer.getData("application/vietsign-transfer") ||
+                  e.dataTransfer.getData("application/vietsign-option");
+                if (dragged) place(dragged, index);
+              }}
+              className={`flex min-w-0 flex-col justify-between space-y-2 overflow-hidden rounded-[16px] border-2 border-dashed p-3 transition-all ${
+                isLocked
+                  ? "border-[#258767] bg-[#e1f7ea]"
+                  : isTargeted
+                    ? "border-[#125a9f] bg-[#e5f1ff] ring-4 ring-[#cce5ff]"
                     : id
-                      ? "border-[#125a9f] bg-[#e5f1ff]"
+                      ? "border-[#125a9f] bg-[#eef6ff]"
                       : "border-[#9bb8d6] bg-white"
-                }`}
-              >
-                {id && (
+              }`}
+            >
+              {task.staircase && (
+                <span className="text-xs font-black uppercase tracking-wide text-[#125a9f]">
+                  Bậc {index + 1}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                {option ? (
                   <LearningItemRenderer
-                    value={options.find((o) => o.id === id)!.presentation}
+                    value={option.presentation}
                     compact
+                    hideLabel
                   />
+                ) : (
+                  <p className="py-6 text-center text-xs font-bold text-[#8ca5bf]">
+                    Ô trống
+                  </p>
                 )}
-                <button
-                  type="button"
-                  aria-label={`Ô ${index + 1}${isLocked ? " cố định" : ""}`}
-                  disabled={busy || done || isLocked}
-                  onClick={() => {
-                    if (selected) place(selected, index);
-                    else
-                      setSlots((v) =>
-                        v.map((value, i) => (i === index ? null : value)),
-                      );
-                  }}
-                  className={`${curBtnSecondary} w-full !min-h-11 !px-3 !text-xs`}
-                >
-                  {isLocked && <Lock size={14} className="text-[#126048]" />}
-                  <span>
-                    Ô {index + 1}
-                    {id && !isLocked ? " · Lấy thẻ ra" : ""}
-                  </span>
-                </button>
               </div>
+              <button
+                type="button"
+                aria-label={`Ô ${index + 1}${isLocked ? " cố định" : ""}`}
+                disabled={busy || done || isLocked}
+                onClick={() => {
+                  if (id) {
+                    setSlots((v) =>
+                      v.map((value, i) => (i === index ? null : value)),
+                    );
+                    setTargetSlot(null);
+                  } else {
+                    setTargetSlot((prev) => (prev === index ? null : index));
+                  }
+                }}
+                className={`${curBtnSecondary} w-full !min-h-11 !px-2.5 !text-xs`}
+              >
+                {isLocked && <Lock size={14} className="text-[#126048]" />}
+                <span>
+                  Ô {index + 1}
+                  {id && !isLocked
+                    ? " · Lấy thẻ ra"
+                    : isTargeted
+                      ? " · Đang chọn"
+                      : ""}
+                </span>
+              </button>
             </div>
           );
         })}
       </div>
 
       {/* Draggable/tappable option tray */}
-      <div className="flex flex-wrap justify-center gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {options
           .filter((o) => !slots.includes(o.id))
           .map((o) => (
-            <div
+            <article
               key={o.id}
-              draggable={!busy && !done}
-              onDragStart={(e) => {
-                e.dataTransfer.setData("application/vietsign-option", o.id);
-                setSelected(o.id);
-              }}
-              className={`space-y-2 rounded-[18px] border-2 bg-white p-2.5 shadow-[0_3px_0_#d5e5f3] transition-all ${
-                selected === o.id
-                  ? "border-[#125a9f] ring-4 ring-[#cce5ff]"
-                  : "border-[#c8d9e9]"
-              }`}
+              className="flex min-w-0 flex-col justify-between space-y-2 overflow-hidden rounded-[18px] border-2 border-[#c8d9e9] bg-white p-3 shadow-[0_3px_0_#d5e5f3]"
             >
-              <LearningItemRenderer value={o.presentation} compact />
+              <LearningItemRenderer value={o.presentation} compact hideLabel />
               <TransferButton
                 label={`Chọn thẻ ${
                   o.presentation.label || o.presentation.content
                 }`}
+                dragValue={o.id}
                 disabled={busy || done}
-                onDragBegin={() => setSelected(o.id)}
-                onSelect={() => {
-                  setSelected(o.id);
-                  place(o.id);
-                }}
+                onDragBegin={() => {}}
+                onSelect={() => place(o.id)}
                 onDrop={(slot) => place(o.id, Number(slot))}
                 className="w-full !text-xs"
               >
-                Chọn thẻ {o.presentation.label || o.presentation.content}
+                {o.presentation.type === "text"
+                  ? `Chọn thẻ ${o.presentation.content}`
+                  : "Chọn thẻ này"}
               </TransferButton>
-            </div>
+            </article>
           ))}
       </div>
 
@@ -1038,16 +1200,29 @@ export function SequenceTask({
         </button>
       )}
 
-      {last?.correct === false && task.keepCorrect && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2.5 rounded-[14px] border-2 border-[#a76620] bg-[#fff0ce] px-4 py-2.5 text-sm font-bold text-[#794208]"
-        >
-          <ReactionFace key={last.eventId} mood="frown" size={30} />
-          <span>
-            Các ô đúng được khóa. Chạm ô sai để lấy thẻ ra rồi xếp lại.
-          </span>
-        </div>
+      {last?.correct === true && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="smile"
+          title="✓ Đúng rồi! Sắp xếp thật chuẩn!"
+        />
+      )}
+
+      {last?.correct === false && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="frown"
+          title={
+            last.exhausted
+              ? "Đã hết lượt thử cho mục này."
+              : "Chưa đúng thứ tự, hãy thử lại nhé!"
+          }
+          subtitle={
+            !last.exhausted && task.keepCorrect
+              ? "Các ô đúng đã được khóa — chạm ô sai để lấy thẻ ra rồi xếp lại."
+              : undefined
+          }
+        />
       )}
     </div>
   );
@@ -1057,7 +1232,10 @@ export function SequenceTask({
  * Activity: BucketDropGame ("Kéo thả vào giỏ")
  */
 export function BucketBoard({ attempt, tasks, busy, send }: GameProps) {
+  const [guide, setGuide] = useState(false);
   const [wrongBucketId, setWrongBucketId] = useState<string | null>(null);
+  const bucketsRef = useRef<HTMLDivElement>(null);
+
   const blocked = tasks.filter((t) => t.blockedReason);
   const pending = (
     <>
@@ -1067,13 +1245,17 @@ export function BucketBoard({ attempt, tasks, busy, send }: GameProps) {
           role="status"
           className="rounded-[14px] border-2 border-[#f3d47c] bg-[#fff0ce] p-4 text-sm font-bold text-[#794208]"
         >
-          <strong>{t.label}</strong>: {t.blockedReason}
+          <strong>{t.label || t.id}</strong>: {t.blockedReason}
         </p>
       ))}
     </>
   );
 
-  const task = tasks.find((t) => !t.blockedReason && !taskDone(attempt, t));
+  const playable = tasks.filter((t) => !t.blockedReason);
+  const remaining = playable.filter((t) => !taskDone(attempt, t)).length;
+  const completedCount = playable.length - remaining;
+  const task = playable.find((t) => !taskDone(attempt, t));
+
   if (!task) {
     return (
       <div className="space-y-3">
@@ -1092,39 +1274,75 @@ export function BucketBoard({ attempt, tasks, busy, send }: GameProps) {
 
   const last = latest(attempt, task.id);
   const choose = async (id: string) => {
+    setGuide(false);
     const res = await send(task, { choiceIds: [id] });
     if (res?.correct === false) setWrongBucketId(id);
     else setWrongBucketId(null);
   };
+  const dragLabel = task.label ? `Kéo thẻ ${task.label}` : "Kéo thẻ vào giỏ";
+  const missingAny =
+    hasMissingMedia(task.prompt) || hasMissingMedia(task.sample);
 
   return (
     <div className="space-y-5">
-      <p className="text-center text-sm font-extrabold text-[#3d526a]">
-        ☝ Chạm vào giỏ hoặc kéo thẻ vào giỏ tương ứng.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-extrabold text-[#3d526a]">
+          ☝ Chạm vào giỏ hoặc kéo thẻ vào giỏ tương ứng.
+        </p>
+        <span className="rounded-full bg-[#e5f1ff] px-3.5 py-1 text-xs font-black text-[#103458]">
+          Thẻ {completedCount + 1}/{playable.length} · Còn {remaining}
+        </span>
+      </div>
+
+      {missingAny && (
+        <p
+          role="note"
+          className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+        >
+          Học liệu ảnh/video của thẻ này đang được bổ sung.
+        </p>
+      )}
 
       <article
-        className={`mx-auto max-w-md space-y-3 rounded-[20px] border-2 bg-white p-4 shadow-[0_4px_0_#d5e5f3] ${
+        className={`mx-auto max-w-md min-w-0 space-y-3 overflow-hidden rounded-[20px] border-2 bg-white p-4 shadow-[0_4px_0_#d5e5f3] ${
           last?.correct === false
             ? "border-[#a76620] bg-[#fff9eb]"
             : "border-[#c8d9e9]"
         }`}
       >
-        <LearningItemRenderer value={task.prompt} />
-        {task.sample && <LearningItemRenderer value={task.sample} />}
+        <LearningItemRenderer value={task.prompt} hideLabel />
+        {task.sample && <LearningItemRenderer value={task.sample} hideLabel />}
         <TransferButton
-          label={`Kéo thẻ ${task.label}`}
+          label={dragLabel}
           disabled={busy}
-          onSelect={() => {}}
+          onSelect={() => {
+            setGuide(true);
+            bucketsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+          }}
           onDrop={(id) => void choose(id)}
-          className="w-full !bg-[#e5f1ff] !border-[#8cb5de]"
+          className="w-full !border-[#8cb5de] !bg-[#e5f1ff]"
         >
           <GripVertical size={18} aria-hidden="true" />
-          <span>Kéo thẻ {task.label}</span>
+          <span>{dragLabel}</span>
         </TransferButton>
       </article>
 
-      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4">
+      {guide && (
+        <p
+          role="status"
+          className="text-center text-sm font-black text-[#125a9f]"
+        >
+          Hãy chạm trực tiếp vào một giỏ bên dưới để thả thẻ
+          {task.label ? ` “${task.label}”` : ""}.
+        </p>
+      )}
+
+      <div
+        ref={bucketsRef}
+        className={`grid grid-cols-2 gap-3.5 ${
+          (task.options?.length || 0) <= 3 ? "md:grid-cols-3" : "md:grid-cols-4"
+        }`}
+      >
         {task.options?.map((o) => {
           const isWrong = wrongBucketId === o.id && last?.correct === false;
           return (
@@ -1140,14 +1358,26 @@ export function BucketBoard({ attempt, tasks, busy, send }: GameProps) {
                 void choose(o.id);
               }}
               onClick={() => void choose(o.id)}
-              className={`flex min-h-36 flex-col items-center justify-center gap-2 rounded-[18px] rounded-b-[32px] border-[3px] p-3 font-black transition-all focus-visible:outline-3 focus-visible:outline-[#15478b] disabled:opacity-50 ${
+              className={`flex min-h-36 min-w-0 flex-col items-center justify-center gap-2 overflow-hidden rounded-[18px] rounded-b-[32px] border-[3px] p-3 font-black transition-all focus-visible:outline-3 focus-visible:outline-[#15478b] disabled:opacity-50 ${
                 isWrong
                   ? "border-[#a76620] bg-[#fff0ce] text-[#794208]"
-                  : "border-[#f3b978] bg-[#fff7ed] text-[#9a3412] shadow-[0_5px_0_#f7d6b0] hover:-translate-y-0.5 hover:border-[#ea8c30] hover:bg-[#ffedd5]"
+                  : guide
+                    ? "border-[#125a9f] bg-[#e5f1ff] text-[#103458] ring-4 ring-[#cce5ff]"
+                    : "border-[#f3b978] bg-[#fff7ed] text-[#9a3412] shadow-[0_5px_0_#f7d6b0] hover:-translate-y-0.5 hover:border-[#ea8c30] hover:bg-[#ffedd5]"
               }`}
             >
               {isWrong ? (
                 <ReactionFace key={last?.eventId} mood="frown" size={34} />
+              ) : o.presentation.icon ? (
+                <Image
+                  unoptimized
+                  width={48}
+                  height={48}
+                  src={o.presentation.icon}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-12 w-12 object-contain"
+                />
               ) : (
                 <span
                   aria-hidden="true"
@@ -1169,13 +1399,12 @@ export function BucketBoard({ attempt, tasks, busy, send }: GameProps) {
       </div>
 
       {last?.correct === false && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2.5 rounded-[14px] border-2 border-[#a76620] bg-[#fff0ce] px-4 py-2.5 text-sm font-bold text-[#794208]"
-        >
-          <ReactionFace key={last.eventId} mood="frown" size={30} />
-          <span>Chưa đúng rồi! Thẻ được giữ lại để em thử giỏ khác nhé.</span>
-        </div>
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="frown"
+          title="Chưa đúng rồi!"
+          subtitle="Thẻ được giữ lại để em thử giỏ khác nhé."
+        />
       )}
       {pending}
     </div>
@@ -1213,6 +1442,16 @@ export function MemoryBoard({
 
   const matched = last?.matchedIds || [];
   const open = [...(last?.openCardId ? [last.openCardId] : []), ...revealed];
+  const cards = task.cards || [];
+  const missingAny = cards.some((c) => hasMissingMedia(c.presentation));
+  const gridCols =
+    cards.length <= 6
+      ? "grid-cols-2 sm:grid-cols-3"
+      : cards.length === 8
+        ? "grid-cols-2 sm:grid-cols-4"
+        : cards.length === 10
+          ? "grid-cols-2 sm:grid-cols-5"
+          : "grid-cols-3 md:grid-cols-4";
 
   return (
     <div className="space-y-4">
@@ -1226,8 +1465,34 @@ export function MemoryBoard({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-        {task.cards?.map((card, i) => {
+      {missingAny && (
+        <p
+          role="note"
+          className="rounded-[14px] border border-[#f3d47c] bg-[#fff0ce] p-3 text-sm font-bold text-[#794208]"
+        >
+          Một số ảnh/video học liệu trong lượt này đang được bổ sung.
+        </p>
+      )}
+
+      {last?.pairMatched === true && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="smile"
+          title="✓ Đã tìm thấy một cặp đúng!"
+        />
+      )}
+
+      {last?.pairMatched === false && (
+        <ReactionBanner
+          animKey={last.eventId}
+          mood="frown"
+          title="Hai thẻ chưa khớp!"
+          subtitle="Hãy ghi nhớ vị trí và thử lại nhé."
+        />
+      )}
+
+      <div className={`grid gap-3 ${gridCols}`}>
+        {cards.map((card, i) => {
           const isMatched = matched.includes(card.id);
           const isMismatch = revealed.includes(card.id);
           const face = isMatched || open.includes(card.id);
@@ -1235,7 +1500,7 @@ export function MemoryBoard({
           return (
             <article
               key={card.id}
-              className={`flex min-h-40 flex-col justify-center rounded-[20px] border-2 p-3 transition-all ${
+              className={`flex min-h-44 min-w-0 flex-col justify-between overflow-hidden rounded-[20px] border-2 p-3 transition-all ${
                 isMatched
                   ? "border-[#258767] bg-[#e1f7ea] shadow-[0_4px_0_#b6e6cd]"
                   : isMismatch
@@ -1247,7 +1512,14 @@ export function MemoryBoard({
             >
               {face ? (
                 <>
-                  <LearningItemRenderer value={card.presentation} compact />
+                  <div className="flex min-w-0 flex-1 items-center justify-center">
+                    <LearningItemRenderer
+                      value={card.presentation}
+                      compact
+                      controls={false}
+                      hideLabel
+                    />
+                  </div>
                   <span className="mt-2 flex items-center justify-center gap-1.5 text-xs font-black">
                     {isMatched ? (
                       <>
@@ -1260,7 +1532,7 @@ export function MemoryBoard({
                         <span className="text-[#794208]">Chưa giống</span>
                       </>
                     ) : (
-                      <span className="text-[#125a9f]">Đang xem</span>
+                      <span className="text-[#125a9f]">Đang mở</span>
                     )}
                   </span>
                 </>
@@ -1273,7 +1545,7 @@ export function MemoryBoard({
                   onClick={() => {
                     void send(task, { action: "flip", cardId: card.id });
                   }}
-                  className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-[#b9d7fb] bg-gradient-to-b from-[#e9f4ff] to-[#d5e8ff] text-[#125a9f] transition-all hover:from-[#dceeff] hover:to-[#c4e0ff] focus-visible:outline-3 focus-visible:outline-[#15478b] disabled:opacity-50"
+                  className="flex h-full min-h-36 w-full flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-[#b9d7fb] bg-gradient-to-b from-[#e9f4ff] to-[#d5e8ff] text-[#125a9f] transition-all hover:from-[#dceeff] hover:to-[#c4e0ff] focus-visible:outline-3 focus-visible:outline-[#15478b] disabled:opacity-50"
                 >
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-sm">
                     <FlipCardIcon flipped={false} size={26} />

@@ -14,7 +14,7 @@ import {
   message,
   Modal,
 } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, PlayCircle, ImageIcon } from "lucide-react";
 import { fetchExamById, submitExam } from "@/services/examService";
@@ -31,12 +31,13 @@ export default function QuestionsPage() {
   const params = useParams();
   const id = params?.id;
   const searchParams = useSearchParams();
-  const isRedo = searchParams.get("redo") === "true";
   const isReview = searchParams.get("review") === "true";
 
   const [form] = Form.useForm();
+  const submissionRequestId = useRef<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedAttemptId, setSubmittedAttemptId] = useState<number | null>(null);
   const [showResults, setShowResults] = useState(isReview);
   const [examScore, setExamScore] = useState<number | undefined>(undefined);
   const [user, setUser] = useState<any>(null);
@@ -56,18 +57,19 @@ export default function QuestionsPage() {
 
   // Fetch review data if in review mode
   const { data: reviewData } = useQuery({
-    queryKey: ["examReview", id, user?.id || user?.user_id],
+    queryKey: ["examReview", id, user?.id || user?.user_id, submittedAttemptId],
     queryFn: async () => {
       const { fetchExamReview } = await import("@/services/examService");
       return await fetchExamReview(Number(id), user?.id || user?.user_id);
     },
-    enabled: isReview && !!id && !!user,
+    enabled: (isReview || submitted) && !!id && !!user,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const {
     data: detailExam,
     isLoading,
-    refetch: refetchExam,
   } = useQuery({
     queryKey: ["getExamDetail", id],
     queryFn: async () => {
@@ -79,7 +81,7 @@ export default function QuestionsPage() {
 
   // Pre-populate answers from review data (must be after detailExam is declared)
   useEffect(() => {
-    if (isReview && reviewData?.questions) {
+    if ((isReview || submitted) && reviewData?.questions) {
       const savedAnswers: { [index: number]: any } = {};
       const examQuestions = (detailExam as any)?.questionsList || [];
 
@@ -89,9 +91,9 @@ export default function QuestionsPage() {
         );
         if (idx >= 0 && rq.selectedAnswerIds?.length > 0) {
           savedAnswers[idx] =
-            rq.selectedAnswerIds.length === 1
-              ? rq.selectedAnswerIds[0]
-              : rq.selectedAnswerIds;
+            examQuestions[idx].questionType === "MULTIPLE_ANSWERS"
+              ? rq.selectedAnswerIds
+              : rq.selectedAnswerIds[0];
         }
       });
       setAllAnswers(savedAnswers);
@@ -101,16 +103,14 @@ export default function QuestionsPage() {
         setExamScore(reviewData.score);
       }
     }
-  }, [isReview, reviewData, detailExam]);
+  }, [isReview, submitted, reviewData, detailExam]);
 
   // Questions are embedded in the exam detail in our updated backend logic
   // Use 'any' type to avoid TS errors on dynamic field 'questionsList'
-  const lstQuestions = (detailExam as any)?.questionsList || [];
-
-  // Logic for redo/review (fetching old attempts) is omitted for now
-  // until backend supports fetching detailed attempts.
-
-  const isCompleted = submitted || isReview;
+  const lstQuestions = ((detailExam as any)?.questionsList || []).map((question: any) => {
+    const reviewed = (isReview || submitted) && reviewData?.questions?.find((q: any) => q.questionId === question.questionId);
+    return reviewed ? { ...question, ...reviewed } : question;
+  });
 
   const showMediaModal = (answer: any) => {
     const vLoc =
@@ -211,13 +211,16 @@ export default function QuestionsPage() {
       return await submitExam(Number(id), payload);
     },
     onSuccess: (data: any) => {
+      const score = Number((data.data || data).score);
+      setSubmittedAttemptId((data.data || data).attemptId);
+      setExamScore(score);
       Modal.success({
         title: "Nộp bài thành công!",
         content: (
           <div className="py-4 text-center">
             <p className="text-lg">Chúc mừng bạn đã hoàn thành bài kiểm tra.</p>
             <p className="text-3xl font-bold text-blue-600 mt-2">
-              Điểm của bạn: {examScore?.toFixed(1)}/10
+              Điểm của bạn: {score.toFixed(1)}/10
             </p>
           </div>
         ),
@@ -243,45 +246,11 @@ export default function QuestionsPage() {
 
     // Checking if all questions answered? Optional.
 
-    // Calculate Score Client-Side
-    let correctCount = 0;
-    const answerPayload: any[] = [];
-
-    lstQuestions.forEach((q: any, index: number) => {
+    if (mutationSubmit.isPending || submitted) return;
+    const answerPayload = lstQuestions.map((q: any, index: number) => {
       const selected = allAnswers[index];
-      const selectedArr = Array.isArray(selected)
-        ? selected
-        : selected
-          ? [selected]
-          : [];
-
-      // Check correctness
-      // Backend returns answerResList with 'correct' boolean
-      const correctAnswers = q.answerResList
-        .filter((a: any) => a.correct)
-        .map((a: any) => a.answerId); // number
-
-      // Compare sorted arrays
-      const s1 = [...correctAnswers].sort().toString();
-      const s2 = [...selectedArr].sort().toString();
-
-      let isCorrect = false;
-      if (s1 === s2 && s1 !== "") {
-        correctCount++;
-        isCorrect = true;
-      }
-
-      answerPayload.push({
-        questionId: q.questionId,
-        selectedAnswers: selectedArr,
-        isCorrect: isCorrect,
-      });
+      return { questionId: q.questionId, selectedAnswers: Array.isArray(selected) ? selected : selected ? [selected] : [] };
     });
-
-    const score = parseFloat(
-      ((correctCount / (lstQuestions.length || 1)) * 10).toFixed(2),
-    );
-    setExamScore(score);
 
     if (!user) {
       message.error("Vui lòng đăng nhập để nộp bài");
@@ -290,7 +259,7 @@ export default function QuestionsPage() {
 
     const payload = {
       student_id: user.id || user.user_id,
-      score: score,
+      requestId: submissionRequestId.current ||= crypto.randomUUID(),
       answers: answerPayload,
       time_spent: "00:00:00", // Implement timer if needed
     };
@@ -300,7 +269,7 @@ export default function QuestionsPage() {
       title: "Xác nhận nộp bài",
       content: `Bạn đã làm được ${Object.keys(allAnswers).length}/${lstQuestions.length} câu. Bạn có chắc chắn muốn nộp?`,
       onOk: () => {
-        mutationSubmit.mutate(payload);
+        return mutationSubmit.mutateAsync(payload);
       },
     });
   };
@@ -407,7 +376,7 @@ export default function QuestionsPage() {
               </div>
             )}
 
-            <Form.Item name={["answerList", currentPage - 1]} className="mb-0">
+            <Form.Item className="mb-0">
               {currentQuestion.questionType === "MULTIPLE_ANSWERS" ? (
                 <Checkbox.Group
                   disabled={submitted || showResults}
@@ -500,7 +469,7 @@ export default function QuestionsPage() {
               </Button>
             )}
             {isReview && (
-              <Button onClick={() => router.push("/exam")}>
+              <Button onClick={() => router.push("/take-exam")}>
                 Quay lại danh sách
               </Button>
             )}

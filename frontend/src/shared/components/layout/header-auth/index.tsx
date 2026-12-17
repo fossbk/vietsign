@@ -3,7 +3,7 @@ import { Bell, Search, Menu, MessageCircle } from "lucide-react";
 import { useSelector } from "react-redux";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import UserDropdown from "./components/UserDropdown";
 import NotificationDropdown from "./components/NotificationDropdown";
 import { fetchAllUsers } from "@/services/userService";
@@ -15,8 +15,10 @@ interface DashboardHeaderProps {
 }
 
 export const Header: React.FC<DashboardHeaderProps> = ({ toggleSidebar }) => {
-  const user = useSelector((state: any) => state.admin.user);
-  const pathname = usePathname();
+  const user = useSelector(
+    (state: { admin?: { user?: { id?: number | string; name?: string } | null } }) =>
+      state.admin?.user,
+  );
   const router = useRouter();
   const [activeDropdown, setActiveDropdown] = useState<
     "notifications" | "user" | null
@@ -80,7 +82,7 @@ export const Header: React.FC<DashboardHeaderProps> = ({ toggleSidebar }) => {
   const handleDirectMessage = async (targetUser: UserItem) => {
     if (!user?.id) return;
     try {
-      const room = await chatService.getOrCreateDirectRoom(
+      await chatService.getOrCreateDirectRoom(
         user.id.toString(),
         targetUser.id.toString(),
       );
@@ -125,22 +127,16 @@ export const Header: React.FC<DashboardHeaderProps> = ({ toggleSidebar }) => {
         </button>
 
         {/* Logo Area */}
-        <Link href="/" className="flex items-center gap-3 group mr-2">
-          <div className="w-10 h-10 relative group-hover:scale-105 transition-transform">
-            <Image
-              src="/icon.svg"
-              alt="VietSignSchool Logo"
-              width={40}
-              height={40}
-              className="object-contain"
-            />
-          </div>
-          <div className="hidden sm:block">
-            <span className="font-bold text-xl text-gray-900 tracking-tight">
-              VietSign<span className="text-primary-600">School</span>
-            </span>
-            <p className="text-xs text-gray-500 -mt-1">Ngôn ngữ ký hiệu</p>
-          </div>
+        <Link href="/" className="flex items-center group mr-2 shrink-0">
+          <Image
+            src="/images/logo/cung-hoc-ngon-ngu-ki-hieu.jpg"
+            alt="Cùng học Ngôn ngữ kí hiệu"
+            width={1024}
+            height={341}
+            unoptimized
+            priority
+            className="h-9 sm:h-11 w-auto object-contain mix-blend-multiply group-hover:scale-[1.02] transition-transform"
+          />
         </Link>
       </div>
 

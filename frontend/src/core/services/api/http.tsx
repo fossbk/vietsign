@@ -1,6 +1,6 @@
 import { Store } from "@reduxjs/toolkit";
 import axios from "axios";
-import { API_BASE_URL, API_BASE_URL_NODE } from "@/core/config/api";
+import { API_BASE_URL, API_BASE_URL_NODE, getAPIBaseURL } from "@/core/config/api";
 import { logout } from "../../store/slices/adminSlice";
 
 let store: Store;
@@ -15,6 +15,14 @@ export const defaultHttp = axios.create({
 const http = axios.create({
   baseURL: API_BASE_URL_NODE || API_BASE_URL,
 });
+
+// Modules can be evaluated before config.js; resolve the runtime URL when sending.
+for (const client of [defaultHttp, http]) {
+  client.interceptors.request.use(config => {
+    config.baseURL = getAPIBaseURL();
+    return config;
+  });
+}
 
 http.interceptors.request.use(
   (config) => {

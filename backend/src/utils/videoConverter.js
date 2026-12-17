@@ -4,9 +4,9 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 
-const runCommand = (cmd, args, timeout = 30000) =>
+const runCommand = (cmd, args, timeout = 30000, signal) =>
   new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout }, (error, stdout, stderr) => {
+    execFile(process.env[cmd === 'ffmpeg' ? 'FFMPEG_PATH' : 'FFPROBE_PATH'] || cmd, args, { timeout, signal, windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
         reject(
           new Error(
@@ -19,7 +19,7 @@ const runCommand = (cmd, args, timeout = 30000) =>
     });
   });
 
-const verifyMp4Metadata = async (filePath) => {
+const verifyMp4Metadata = async (filePath, signal) => {
   const args = [
     "-v",
     "error",
@@ -34,7 +34,7 @@ const verifyMp4Metadata = async (filePath) => {
     filePath,
   ];
 
-  const { stdout } = await runCommand("ffprobe", args, 15000);
+  const { stdout } = await runCommand("ffprobe", args, 15000, signal);
   let parsed;
   try {
     parsed = JSON.parse(stdout || "{}");
@@ -168,8 +168,8 @@ const convertToMp4 = (inputBuffer, originalName = "input.webm", options = {}) =>
 
     (async () => {
       try {
-        await runCommand("ffmpeg", args, 45000);
-        await verifyMp4Metadata(outputPath);
+        await runCommand("ffmpeg", args, 45000, options.signal);
+        await verifyMp4Metadata(outputPath, options.signal);
         const outputBuffer = fs.readFileSync(outputPath);
         cleanup();
         resolve(outputBuffer);

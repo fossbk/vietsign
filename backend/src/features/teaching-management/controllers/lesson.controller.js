@@ -44,7 +44,7 @@ const getLessons = async (req, res) => {
       classroom_id: classroom_id ? parseInt(classroom_id) : null,
       difficulty_level,
       is_active: is_active === "false" ? 0 : 1,
-    });
+    }, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -64,7 +64,7 @@ const getLessonsByTopic = async (req, res) => {
   try {
     const { topic_id } = req.params;
 
-    const result = await lessonService.getLessonsByTopicId(parseInt(topic_id));
+    const result = await lessonService.getLessonsByTopicId(parseInt(topic_id), req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -86,6 +86,7 @@ const getLessonsByClassroom = async (req, res) => {
 
     const result = await lessonService.getLessonsByClassroomId(
       parseInt(classroom_id),
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -106,7 +107,7 @@ const getLessonById = async (req, res) => {
   try {
     const { lesson_id } = req.params;
 
-    const result = await lessonService.getLessonById(parseInt(lesson_id));
+    const result = await lessonService.getLessonById(parseInt(lesson_id), req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -247,6 +248,7 @@ const getLessonStatistics = async (req, res) => {
     const result = await lessonService.getLessonStatistics(
       parseInt(classroom_id),
       topic_id ? parseInt(topic_id) : null,
+      req.user.user_id,
     );
 
     return res.status(200).json({

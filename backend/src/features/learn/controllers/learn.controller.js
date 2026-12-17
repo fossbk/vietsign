@@ -639,6 +639,7 @@ const getTopicsForLearning = async (req, res) => {
       classroomId,
       limit,
       offset,
+      req.user.user_id,
     );
 
     return res.status(200).json({
@@ -671,7 +672,7 @@ const getTopicWithVocabularies = async (req, res) => {
       });
     }
 
-    const topic = await learnService.getTopicWithVocabularies(topicId);
+    const topic = await learnService.getTopicWithVocabularies(topicId, req.user.user_id);
 
     return res.status(200).json({
       success: true,
@@ -707,7 +708,7 @@ const getTopicLearningSteps = async (req, res) => {
       });
     }
 
-    const steps = await learnService.getTopicLearningSteps(topicId);
+    const steps = await learnService.getTopicLearningSteps(topicId, req.user.user_id);
 
     return res.status(200).json({
       success: true,

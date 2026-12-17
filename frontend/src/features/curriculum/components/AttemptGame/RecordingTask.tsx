@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Square, Trash2, Video } from "lucide-react";
+import { Check, FolderOpen, Square, Trash2, Video } from "lucide-react";
 import Model, {
   AttemptTask,
   RecordingSubmission,
 } from "@/domain/entities/Curriculum";
-import { API_BASE_URL } from "@/core/config/api";
+import { resolveApiUrl } from "@/core/config/api";
 import { Send } from "./GameViews";
 import { errorMessage } from "./useCurriculumAttempt";
 import { CurriculumMediaPlayer as VideoPlayer } from "./CurriculumMediaPlayer";
@@ -24,6 +24,13 @@ import {
   curBtnSuccess,
 } from "../curriculumTheme";
 import { ReactionFace } from "../CurriculumVisuals";
+
+function formatByteLimit(bytes: number) {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
+  }
+  return `${Math.max(1, Math.floor(bytes / 1024))} KB`;
+}
 
 export function SubmittedRecording({
   attemptId,
@@ -56,7 +63,7 @@ export function SubmittedRecording({
             onClick={() => {
               setError("");
               void Model.getRecordingVideoTicket(attemptId, h.uploadId)
-                .then((v) => setUrl(new URL(v.url, API_BASE_URL).href))
+                .then((v) => setUrl(resolveApiUrl(v.url)))
                 .catch((e) => setError(errorMessage(e)));
             }}
           >
@@ -118,6 +125,10 @@ export function RecordingTask({
 
   const maxSeconds = Math.min(task.recording?.maxSeconds || 30, 120);
   const maxBytes = Math.min(task.recording?.maxBytes || 10485760, 10485760);
+  const limitLabel = formatByteLimit(maxBytes);
+  const stopLivePreview = () => {
+    if (live.current) live.current.srcObject = null;
+  };
 
   useEffect(() => {
     active.current = true;
@@ -126,6 +137,7 @@ export function RecordingTask({
       if (timer.current) clearInterval(timer.current);
       if (recorder.current?.state === "recording") recorder.current.stop();
       stream.current?.getTracks().forEach((t) => t.stop());
+      stopLivePreview();
     };
   }, []);
 
@@ -196,6 +208,29 @@ export function RecordingTask({
     setError("");
   };
 
+  const selectFile = (file: File) => {
+    setError("");
+    if (!file.size) {
+      setError("Video trống. Hãy chọn tệp khác.");
+      return;
+    }
+    if (file.size > maxBytes) {
+      setError(
+        `Video quá lớn. Giới hạn ${limitLabel}, hãy chọn video nhỏ hơn.`,
+      );
+      return;
+    }
+    void persist({
+      key: draftKey(attemptId, task.id),
+      attemptId,
+      taskId: task.id,
+      uploadRequestId: crypto.randomUUID(),
+      replacesUploadId: submission?.uploadId || undefined,
+      blob: file,
+      createdAt: Date.now(),
+    });
+  };
+
   const start = async () => {
     if (lock.current) return;
     lock.current = true;
@@ -207,7 +242,7 @@ export function RecordingTask({
         typeof MediaRecorder === "undefined"
       ) {
         throw new Error(
-          "Trình duyệt này chưa hỗ trợ quay video. Hãy dùng trình duyệt có MediaRecorder trên HTTPS hoặc localhost.",
+          "Trình duyệt này chưa hỗ trợ quay video. Bạn có thể chọn tệp video có sẵn từ thiết bị.",
         );
       }
       const s = await navigator.mediaDevices.getUserMedia({
@@ -231,11 +266,17 @@ export function RecordingTask({
       });
       recorder.current = r;
       const chunks: Blob[] = [];
+      let totalBytes = 0;
       r.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data);
+        if (e.data.size) {
+          chunks.push(e.data);
+          totalBytes += e.data.size;
+          if (totalBytes >= maxBytes && r.state === "recording") r.stop();
+        }
       };
       r.onstop = () => {
         s.getTracks().forEach((t) => t.stop());
+        stopLivePreview();
         if (timer.current) clearInterval(timer.current);
         if (active.current) {
           setRecording(false);
@@ -257,6 +298,7 @@ export function RecordingTask({
       };
       r.onerror = () => {
         s.getTracks().forEach((t) => t.stop());
+        stopLivePreview();
         if (timer.current) clearInterval(timer.current);
         if (active.current) {
           setRecording(false);
@@ -274,6 +316,7 @@ export function RecordingTask({
       }, 250);
     } catch (e) {
       stream.current?.getTracks().forEach((t) => t.stop());
+      stopLivePreview();
       if (active.current) setError(errorMessage(e));
     } finally {
       lock.current = false;
@@ -289,9 +332,7 @@ export function RecordingTask({
     setError("");
     try {
       if (d.blob.size > maxBytes) {
-        throw new Error(
-          `Video quá lớn. Giới hạn ${Math.floor(maxBytes / 1024 / 1024)} MB, hãy quay lại.`,
-        );
+        throw new Error(`Video quá lớn. Giới hạn ${limitLabel}, hãy quay lại.`);
       }
       if (!d.uploadedId) {
         const result = await Model.uploadAttemptVideo(
@@ -331,8 +372,7 @@ export function RecordingTask({
           Mục tiêu quay: {task.label || task.id}
         </p>
         <p className="text-xs font-bold text-[#3d526a]">
-          Quay tối đa {maxSeconds} giây · tối đa{" "}
-          {Math.floor(maxBytes / 1024 / 1024)} MB.
+          Quay tối đa {maxSeconds} giây · tối đa {limitLabel}.
         </p>
       </div>
 
@@ -344,7 +384,13 @@ export function RecordingTask({
         </p>
       )}
 
-      <div className="relative overflow-hidden rounded-[16px] border-2 border-[#163d66] bg-[#0e2238]">
+      <div
+        className={
+          recording || opening
+            ? "relative overflow-hidden rounded-[16px] border-2 border-[#163d66] bg-[#0e2238]"
+            : "hidden"
+        }
+      >
         <video
           ref={live}
           title="Camera xem trước"
@@ -403,7 +449,7 @@ export function RecordingTask({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           className={recording ? curBtnDanger : curBtnPrimary}
@@ -429,6 +475,25 @@ export function RecordingTask({
           </span>
         </button>
 
+        {!recording && (
+          <label className={`${curBtnSecondary} cursor-pointer`}>
+            <FolderOpen size={17} aria-hidden="true" />
+            <span>Hoặc chọn tệp video</span>
+            <input
+              aria-label={`Video cho ${task.label || task.id}`}
+              type="file"
+              accept="video/webm,video/mp4"
+              className="sr-only"
+              disabled={disabled || opening || uploading || restoring || saving}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) selectFile(file);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+
         {draft && !recording && (
           <>
             <button
@@ -450,7 +515,9 @@ export function RecordingTask({
               type="button"
               className={curBtnSecondary}
               disabled={uploading || disabled || saving}
-              onClick={() => void discard().catch((e) => setError(errorMessage(e)))}
+              onClick={() =>
+                void discard().catch((e) => setError(errorMessage(e)))
+              }
             >
               <Trash2 size={16} aria-hidden="true" />
               <span>Bỏ video nháp của mục này</span>

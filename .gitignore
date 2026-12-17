@@ -56,6 +56,12 @@ Thumbs.db
 
 node_modules
 
+# Isolated browser tests: fixture credentials, traces and build output
+/.local-backups/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/.next-g2-check/
+
 # scripts and temp files
 backend/scripts/
 .local-backups/

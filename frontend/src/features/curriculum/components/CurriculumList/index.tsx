@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   BookOpen,
   Check,
@@ -24,6 +25,7 @@ import {
   useLearningOverview,
 } from "../LearningOverview";
 import { useCatalogMemory } from "./catalogMemory";
+import { getCurriculumActivityIcon } from "./activityIcons";
 import {
   curBtnHero,
   curBtnPrimary,
@@ -63,7 +65,7 @@ export function CurriculumList() {
   const [reload, setReload] = useState(0);
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [catalog, setCatalog] = useState<
-    Array<{ code: string; availableLessons: number }>
+    Array<{ code: string; totalLessons: number; availableLessons: number }>
   >([]);
 
   useEffect(() => {
@@ -305,40 +307,25 @@ export function CurriculumList() {
           </div>
         </div>
 
-        {/* Overview, Class Practice & Group Learning */}
+        {/* Overview & Class Practice */}
         <LearningOverviewPanel {...overview} />
 
-        {overview.data &&
-          !overview.error &&
-          ["teacher", "admin", "super_admin"].includes(overview.data.role) && (
-            <Link
-              href="/curriculum/editor"
-              className={`${curBtnSecondary} inline-flex`}
-            >
-              Biên tập chương trình nháp
-            </Link>
-          )}
-
         {overview.data && !overview.error && (
-          <>
-            <ClassPracticeList
-              items={overview.data.practices}
-              student={overview.data.role === "student"}
-            />
-            <GroupLearningList groups={overview.data.groups} />
-          </>
+          <ClassPracticeList
+            items={overview.data.practices}
+            student={overview.data.role === "student"}
+          />
         )}
 
         {/* Level Tabs (Lớp 1 - 5) */}
         <div
           id="curriculum-lessons"
-          className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none"
+          className="flex flex-wrap items-center gap-2.5 pb-1"
         >
           {LEVELS.map((lvl) => {
             const isSelected = selectedLevel === lvl.code;
-            const hasAvailable = Boolean(
-              catalog.find((c) => c.code === lvl.code)?.availableLessons,
-            );
+            const cat = catalog.find((c) => c.code === lvl.code);
+            const hasLessons = (cat?.totalLessons ?? 0) > 0;
             return (
               <button
                 key={lvl.code}
@@ -350,7 +337,7 @@ export function CurriculumList() {
               >
                 <Layers size={18} aria-hidden="true" />
                 <span>{lvl.label}</span>
-                {!hasAvailable && (
+                {!hasLessons && (
                   <span
                     className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
                       isSelected
@@ -367,7 +354,7 @@ export function CurriculumList() {
         </div>
 
         {/* Topics Filter */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex flex-wrap items-center gap-2 pb-1">
           {TOPICS.map((topic) => {
             const isSelected = selectedTopic === topic.code;
             return (
@@ -398,12 +385,12 @@ export function CurriculumList() {
         ) : error ? (
           <div
             role="alert"
-            className="rounded-[22px] border-2 border-[#d6949e] bg-white p-8 text-center"
+            className="space-y-3 rounded-[22px] border-2 border-[#d6949e] bg-[#fff0f1] p-8 text-center"
           >
             <p className="font-bold text-[#8b2332]">{error}</p>
             <button
               type="button"
-              className={`${curBtnPrimary} mt-4`}
+              className={curBtnPrimary}
               onClick={() => setReload((n) => n + 1)}
             >
               Thử lại
@@ -430,6 +417,18 @@ export function CurriculumList() {
                 (p) => p.lessonCode === lesson.lesson_code,
               );
 
+              const rawDesc = (lesson.description || "").trim();
+              const cleanTitle = (lesson.title || "").trim();
+              const withoutTitle = rawDesc.startsWith(cleanTitle)
+                ? rawDesc
+                    .slice(cleanTitle.length)
+                    .replace(/^[\s:–—-]+/, "")
+                    .trim()
+                : rawDesc;
+              const cleanDesc = withoutTitle
+                .replace(/\s*Đã chốt:.*$/i, "")
+                .trim();
+
               return (
                 <div
                   key={lesson.lesson_code}
@@ -455,50 +454,37 @@ export function CurriculumList() {
                     onClick={() => handleToggleLesson(lesson.lesson_code)}
                     className="flex cursor-pointer select-none flex-col justify-between gap-4 p-5 transition-colors hover:bg-[#f4f9fe]/70 sm:p-6 md:flex-row md:items-center"
                   >
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-lg bg-[#e5f1ff] px-2.5 py-1 text-xs font-black uppercase tracking-wider text-[#125a9f]">
                           {lesson.lesson_code}
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                            lesson.readiness === "ready"
-                              ? "bg-[#e1f7ea] text-[#126048]"
-                              : "bg-[#fff0ce] text-[#794208]"
-                          }`}
-                        >
-                          {lesson.readiness === "ready"
-                            ? "Sẵn sàng học"
-                            : "Đang biên soạn"}
                         </span>
                       </div>
                       <h3 className="text-xl font-black text-[#103458] md:text-2xl">
                         {lesson.title}
                       </h3>
-                      {lesson.description && (
+                      {cleanDesc && (
                         <p className="text-sm font-semibold text-[#3d526a]">
-                          {lesson.description}
+                          {cleanDesc}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-4 self-end md:self-auto">
-                      <div className="text-right">
-                        <span className="text-[11px] font-black uppercase tracking-wide text-[#3d526a]">
-                          Hoạt động
-                        </span>
-                        <div className="text-base font-black text-[#103458]">
-                          {lesson.published_activities ?? 0}/
-                          {lesson.total_activities ?? 0} sẵn sàng
+                    <div className="flex shrink-0 flex-wrap items-center gap-4 self-end md:self-auto">
+                      <div className="whitespace-nowrap text-right">
+                        <div className="text-sm font-black text-[#103458]">
+                          {(lesson.published_activities ?? 0) > 0
+                            ? `${lesson.published_activities}/${lesson.total_activities ?? 0} sẵn sàng`
+                            : `${lesson.total_activities ?? 0} hoạt động`}
                         </div>
                       </div>
 
                       {lessonOverview && (
-                        <LearningCount value={lessonOverview} />
+                        <LearningCount value={lessonOverview} compact />
                       )}
 
                       <div
-                        className={`flex h-11 w-11 items-center justify-center rounded-[14px] border-2 transition-colors ${
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border-2 transition-colors ${
                           isExpanded
                             ? "border-[#125a9f] bg-[#125a9f] text-white"
                             : "border-[#c8d9e9] bg-[#f4f9fe] text-[#103458]"
@@ -513,7 +499,7 @@ export function CurriculumList() {
                     </div>
                   </div>
 
-                  {/* Expanded Demo-Style Pastel Activity Grid */}
+                  {/* Expanded Demo-Style Pastel Activity Grid with Official Activity Icons */}
                   {isExpanded && (
                     <div className="border-t-2 border-[#e4eef7] bg-[#f7fbff] p-5 pt-4 sm:p-6">
                       {isLoadingActivities ? (
@@ -525,8 +511,11 @@ export function CurriculumList() {
                           <span>Đang tải các hoạt động...</span>
                         </div>
                       ) : detailErrors[lesson.lesson_code] ? (
-                        <div role="alert" className="space-y-3 py-5 text-center">
-                          <p className="font-bold text-[#8b2332]">
+                        <div
+                          role="alert"
+                          className="space-y-3 py-6 text-center"
+                        >
+                          <p className="text-sm font-bold text-[#8b2332]">
                             {detailErrors[lesson.lesson_code]}
                           </p>
                           <button
@@ -543,20 +532,52 @@ export function CurriculumList() {
                         </p>
                       ) : (
                         <div className="space-y-4">
-                          {/* Section Header + Numbered Mini-Progress Pills (like demo "Chọn hoạt động") */}
+                          {/* Section Header + Numbered Mini-Progress Pills */}
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-base font-black text-[#103458]">
                               Chọn hoạt động
                             </p>
                             <div className="flex items-center gap-2.5">
                               <MiniProgressPills
-                                items={activities.map((a) => ({
-                                  id: a.activity_code,
-                                  done: Boolean(a.is_completed),
-                                }))}
+                                items={activities.map((a) => {
+                                  const prog = overview.data?.activities.find(
+                                    (item) => item.activityId === a.activity_id,
+                                  )?.progress;
+                                  const done =
+                                    Boolean(a.is_completed) ||
+                                    Boolean(
+                                      prog &&
+                                        [
+                                          "completed",
+                                          "practiced",
+                                          "viewed",
+                                          "reviewed",
+                                        ].includes(prog.status),
+                                    );
+                                  return { id: a.activity_code, done };
+                                })}
                               />
                               <span className="text-xs font-black text-[#3d526a]">
-                                {activities.filter((a) => a.is_completed).length}
+                                {
+                                  activities.filter((a) => {
+                                    const prog = overview.data?.activities.find(
+                                      (item) =>
+                                        item.activityId === a.activity_id,
+                                    )?.progress;
+                                    return (
+                                      Boolean(a.is_completed) ||
+                                      Boolean(
+                                        prog &&
+                                          [
+                                            "completed",
+                                            "practiced",
+                                            "viewed",
+                                            "reviewed",
+                                          ].includes(prog.status),
+                                      )
+                                    );
+                                  }).length
+                                }
                                 /{activities.length}
                               </span>
                             </div>
@@ -565,36 +586,78 @@ export function CurriculumList() {
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                             {activities.map((act, idx) => {
                               const theme = getGameTypeTheme(act.game_type);
+                              const activityIcon = getCurriculumActivityIcon(
+                                act.activity_code,
+                                act.game_type,
+                                act.title,
+                              );
                               const progress = overview.data?.activities.find(
                                 (a) => a.activityId === act.activity_id,
                               )?.progress;
-                              const isCompleted = Boolean(act.is_completed);
-                              const canOpen = Boolean(
-                                progress ||
-                                  act.readiness === "ready" ||
-                                  act.can_preview,
+                              const isClassAssigned = Boolean(
+                                progress &&
+                                  (progress.isResubmission ||
+                                    progress.status === "needs_revision" ||
+                                    overview.data?.practices.some(
+                                      (p) =>
+                                        p.activity_id === act.activity_id &&
+                                        p.progress?.attemptId ===
+                                          progress.attemptId,
+                                    )),
+                              );
+                              const canPlay =
+                                act.readiness === "ready" ||
+                                Boolean(act.can_preview);
+                              const canOpen =
+                                Boolean(isClassAssigned && progress?.href) ||
+                                canPlay;
+                              const targetHref =
+                                isClassAssigned && progress?.href
+                                  ? progress.href
+                                  : canPlay
+                                    ? `/curriculum/${encodeURIComponent(lesson.lesson_code)}/${encodeURIComponent(act.activity_code)}`
+                                    : "#";
+                              const displayTitle = act.title
+                                .replace(/^(\d+)\.\s*/, "$1. ")
+                                .replace(/\s{2,}/g, " ")
+                                .trim();
+                              const isDone =
+                                Boolean(act.is_completed) ||
+                                Boolean(
+                                  progress &&
+                                    [
+                                      "completed",
+                                      "practiced",
+                                      "viewed",
+                                      "reviewed",
+                                    ].includes(progress.status),
+                                );
+                              const isInProgress = Boolean(
+                                progress &&
+                                  [
+                                    "in_progress",
+                                    "ready_to_submit",
+                                    "submitted",
+                                    "pending_review",
+                                    "needs_revision",
+                                  ].includes(progress.status),
                               );
 
                               return (
                                 <Link
                                   key={act.activity_code}
-                                  href={
-                                    progress?.href ||
-                                    (act.readiness === "ready" || act.can_preview
-                                      ? `/curriculum/${lesson.lesson_code}/${act.activity_code}`
-                                      : "#")
-                                  }
+                                  href={targetHref}
                                   aria-disabled={!canOpen}
                                   onClick={(event) => {
                                     if (!canOpen) event.preventDefault();
                                   }}
-                                  className={`group flex flex-col justify-between gap-3 rounded-[21px] border-2 bg-white p-2.5 shadow-[0_4px_0_#d5e5f3] transition-all ${
+                                  className={`group flex flex-col justify-between gap-3 rounded-[21px] border-2 bg-white p-2.5 shadow-[0_4px_0_#d5e5f3] transition-all focus-visible:outline-3 focus-visible:outline-[#15478b] ${
                                     canOpen
                                       ? "border-[#c8d9e9] hover:-translate-y-1 hover:border-[#8cb5de] hover:shadow-[0_7px_0_#d5e5f3]"
-                                      : "cursor-not-allowed border-[#dce7f2] opacity-70"
+                                      : "cursor-not-allowed border-[#dce7f2] opacity-65"
                                   }`}
                                 >
-                                  {/* Top Pastel Art Panel with Order Badge & Medallion */}
+                                  {/* Top Pastel Art Panel with Order Badge & Official Circular Artwork */}
                                   <div
                                     className={`relative flex h-36 items-center justify-center overflow-hidden rounded-[15px] ${theme.tintBg}`}
                                   >
@@ -607,10 +670,24 @@ export function CurriculumList() {
                                     <span className="absolute right-3 top-3 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-black text-[#3d526a]">
                                       {act.activity_code}
                                     </span>
-                                    <ActivityMedallion
-                                      gameType={act.game_type}
-                                      size="lg"
-                                    />
+                                    {activityIcon ? (
+                                      <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-[3px] border-white bg-white p-1 shadow-[0_4px_12px_rgba(16,52,88,0.12)] transition-transform group-hover:scale-105">
+                                        <Image
+                                          unoptimized
+                                          width={96}
+                                          height={96}
+                                          src={activityIcon}
+                                          alt=""
+                                          aria-hidden="true"
+                                          className="h-full w-full object-contain mix-blend-multiply"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <ActivityMedallion
+                                        gameType={act.game_type}
+                                        size="lg"
+                                      />
+                                    )}
                                   </div>
 
                                   {/* Lower Card Content & Circular Play / Check Status */}
@@ -622,20 +699,26 @@ export function CurriculumList() {
                                         >
                                           {theme.shortLabel}
                                         </span>
-                                        <h4 className="line-clamp-2 text-base font-black text-[#103458] transition-colors group-hover:text-[#125a9f]">
-                                          {act.title}
+                                        <h4
+                                          className={`line-clamp-3 text-base font-black leading-snug text-[#103458] ${
+                                            canOpen
+                                              ? "transition-colors group-hover:text-[#125a9f]"
+                                              : ""
+                                          }`}
+                                        >
+                                          {displayTitle}
                                         </h4>
                                       </div>
 
                                       <span
                                         aria-hidden="true"
                                         className={`mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform group-hover:scale-105 ${
-                                          isCompleted
+                                          isDone
                                             ? "bg-[#126048] text-white"
                                             : "bg-[#e5f1ff] text-[#125a9f]"
                                         }`}
                                       >
-                                        {isCompleted ? (
+                                        {isDone ? (
                                           <Check size={17} strokeWidth={3} />
                                         ) : (
                                           <Play
@@ -646,26 +729,46 @@ export function CurriculumList() {
                                       </span>
                                     </div>
 
-                                    {progress && (
-                                      <LearningState value={progress} />
-                                    )}
+                                    {progress &&
+                                      progress.status !== "not_started" && (
+                                        <LearningState
+                                          value={progress}
+                                          hideStatus
+                                        />
+                                      )}
 
                                     <div className="flex items-center justify-between border-t border-[#e8f0f8] pt-2 text-xs font-extrabold">
-                                      <span className="text-[#3d526a]">
-                                        {isCompleted
-                                          ? "Đã đạt"
-                                          : act.readiness === "ready"
-                                            ? "Sẵn sàng"
-                                            : "Đang biên soạn"}
+                                      <span
+                                        className={
+                                          isDone
+                                            ? "text-[#126048]"
+                                            : isInProgress
+                                              ? "text-[#125a9f]"
+                                              : "text-[#3d526a]"
+                                        }
+                                      >
+                                        {!canOpen
+                                          ? "Chưa mở"
+                                          : isDone
+                                            ? "✓ Đã hoàn thành"
+                                            : isInProgress
+                                              ? "Đang học"
+                                              : ""}
                                       </span>
-                                      <span className="text-[#125a9f]">
-                                        {progress
-                                          ? "Mở lượt đã lưu"
-                                          : act.readiness === "ready"
-                                            ? "Vào học"
-                                            : act.can_preview
-                                              ? "Xem thử"
-                                              : "Chưa mở"}
+                                      <span
+                                        className={`inline-flex items-center gap-1 text-sm font-black ${
+                                          canOpen
+                                            ? "text-[#125a9f] transition-transform group-hover:translate-x-0.5"
+                                            : "text-[#8ca5bf]"
+                                        }`}
+                                      >
+                                        {!canOpen
+                                          ? "Chưa mở"
+                                          : isInProgress
+                                            ? "Tiếp tục"
+                                            : isDone
+                                              ? "Xem lại"
+                                              : "Vào học"}
                                       </span>
                                     </div>
                                   </div>
@@ -681,6 +784,10 @@ export function CurriculumList() {
               );
             })}
           </div>
+        )}
+
+        {overview.data && !overview.error && overview.data.groups.length > 0 && (
+          <GroupLearningList groups={overview.data.groups} />
         )}
       </div>
     </div>
