@@ -1,5 +1,5 @@
 import "./globals.css";
-import { Inter } from "next/font/google";
+import { Inter, Nunito } from "next/font/google";
 import StoreProvider from "@/core/store/StoreProvider";
 import QueryProvider from "@/core/providers/QueryProvider";
 import { ThemeProvider } from "@/core/providers/ThemeProvider";
@@ -9,6 +9,13 @@ const inter = Inter({
   subsets: ["latin", "vietnamese"],
   weight: ["300", "400", "500", "600", "700", "800", "900"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const nunito = Nunito({
+  subsets: ["latin", "vietnamese"],
+  weight: ["600", "700", "800", "900"],
+  variable: "--font-curriculum",
   display: "swap",
 });
 
@@ -28,7 +35,7 @@ export default function RootLayout({
         <Script src="/config.js" strategy="beforeInteractive" />
       </head>
       <body
-        className={`${inter.variable} font-sans antialiased selection:bg-primary-100 selection:text-primary-900`}
+        className={`${inter.variable} ${nunito.variable} font-sans antialiased selection:bg-primary-100 selection:text-primary-900`}
         suppressHydrationWarning
       >
         <StoreProvider>

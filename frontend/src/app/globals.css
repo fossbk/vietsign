@@ -180,3 +180,147 @@ body {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+
+/* Curriculum Kid-Friendly Design System */
+.curriculum-scope {
+  font-family: var(--font-curriculum), "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  --cur-bg: #edf5fc;
+  --cur-surface: #ffffff;
+  --cur-navy: #103458;
+  --cur-ink: #192c44;
+  --cur-muted: #3d526a;
+  --cur-blue: #125a9f;
+  --cur-blue-deep: #0b3e72;
+  --cur-blue-soft: #e5f1ff;
+  --cur-line: #c8d9e9;
+  --cur-shadow: #d5e5f3;
+  --cur-green: #126048;
+  --cur-green-border: #258767;
+  --cur-green-bg: #e1f7ea;
+  --cur-amber: #794208;
+  --cur-amber-border: #a76620;
+  --cur-amber-bg: #fff0ce;
+}
+
+.curriculum-hero-dots {
+  background-image: radial-gradient(rgba(208, 234, 251, 0.45) 1.25px, transparent 1.25px);
+  background-size: 14px 14px;
+  mask-image: linear-gradient(90deg, transparent 8%, #000 68%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 8%, #000 68%);
+}
+
+/* Hide native video fullscreen button when unified universal zoom control is active */
+video.cur-nofs::-webkit-media-controls-fullscreen-button {
+  display: none;
+}
+
+/* Clean pill styling for semantic <progress> bar */
+progress.cur-progress {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  background-color: #dce9f6;
+  border-radius: 9999px;
+}
+progress.cur-progress::-webkit-progress-bar {
+  background-color: #dce9f6;
+  border-radius: 9999px;
+}
+progress.cur-progress::-webkit-progress-value {
+  background-color: #126048;
+  border-radius: 9999px;
+  transition: width 0.25s ease;
+}
+progress.cur-progress::-moz-progress-bar {
+  background-color: #126048;
+  border-radius: 9999px;
+}
+
+@keyframes curriculum-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes curriculum-wiggle {
+  0%, 100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  20% {
+    transform: translateX(-4px) rotate(-4deg);
+  }
+  45% {
+    transform: translateX(4px) rotate(4deg);
+  }
+  70% {
+    transform: translateX(-2px) rotate(-2deg);
+  }
+}
+
+@keyframes curriculum-toast-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.86);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.04);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.95);
+  }
+}
+
+@keyframes curriculum-guide-step {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(18, 90, 159, 0);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px rgba(18, 90, 159, 0.16);
+  }
+}
+
+.animate-cur-pop {
+  animation: curriculum-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cur-wiggle {
+  animation: curriculum-wiggle 0.42s ease-in-out both;
+}
+
+.animate-cur-toast {
+  animation: curriculum-toast-in 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cur-guide-active {
+  animation: curriculum-guide-step 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cur-pop,
+  .animate-cur-wiggle,
+  .animate-cur-toast,
+  .animate-cur-guide-active {
+    animation: none !important;
+  }
+}
