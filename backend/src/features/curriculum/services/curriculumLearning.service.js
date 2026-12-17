@@ -31,7 +31,7 @@ function recommendation(practices,personal){
 }
 async function overview(userId){
  const role=await access.role(userId);if(!role)c.fail('Tài khoản không còn hoạt động',403);
- const m2=await reviews.available(),m3=await groups.available(),preview=['teacher','admin','super_admin'].includes(role);
+ const m2=await reviews.available(),m3=await groups.available(),preview=['teacher','admin','super_admin'].includes(role),studentDraft=!preview&&access.studentDraftAccessEnabled()&&access.isStudentDraftRole(role);
  const [catalog]=await db.query(`SELECT a.activity_id,a.activity_code,a.activity_level,a.title,l.lesson_code,l.level_code,l.topic_code ${m3?',ga.group_code':''} FROM curriculum_activity a JOIN curriculum_lesson l ON l.lesson_id=a.lesson_id ${m3?'LEFT JOIN curriculum_group_activity ga ON ga.activity_id=a.activity_id':''} WHERE a.is_active=1 AND l.is_active=1 AND (a.activity_code REGEXP '^L1[.]BT[.](0[1-9]|10)[.]T[0-9][0-9]$' ${m3?`OR ga.group_code IN (${groupCodes.map(()=>'?').join(',')})`:''}) ORDER BY l.display_order,a.display_order`,m3?groupCodes:[]);
  const allowed=new Set(catalog.map(a=>a.activity_id));
  const [rawAttempts]=await db.execute(`SELECT a.* ${m2?',ac.practice_id':',NULL practice_id'} FROM curriculum_attempt a ${m2?'LEFT JOIN curriculum_attempt_class ac ON ac.attempt_id=a.attempt_id':''} WHERE a.user_id=? ORDER BY a.started_at,a.attempt_id`,[userId]);
@@ -48,7 +48,7 @@ async function overview(userId){
   const [versions]=await db.execute('SELECT config,content_hash FROM curriculum_activity_version WHERE version_id=? AND activity_id=?',[p.version_id,p.activity_id]);if(!versions[0])continue;let config=c.parse(versions[0].config);if(c.hash(config)!==versions[0].content_hash)c.fail('Phiên bản thực hành đã thay đổi tại chỗ',409);config=await groups.scopedConfig(db,p.practice_id,config);
   p.progress={...progress({attempt_id:'',version_id:p.version_id,snapshot:config,status:'open',is_preview:1,started_at:p.created_at},[],null),attemptId:null,href:`/curriculum/class-practice/${p.practice_id}`};
  }}
- const personal=[];for(const a of catalog){const current=currentAttempt(attempts.filter(t=>t.activity_id===a.activity_id&&!t.practice_id),[],[]);if(current&&(preview||!current.is_preview))personal.push({...a,progress:await toProgress(current)});}
+ const personal=[];for(const a of catalog){const current=currentAttempt(attempts.filter(t=>t.activity_id===a.activity_id&&!t.practice_id),[],[]);if(current&&(preview||!current.is_preview||(studentDraft&&a.activity_level==='T')))personal.push({...a,progress:await toProgress(current)});}
  const activities=catalog.map(a=>{const assigned=practices.filter(p=>p.activity_id===a.activity_id&&p.progress).sort((a,b)=>priority(a.progress)-priority(b.progress)||newest(a.progress,b.progress)),own=personal.find(p=>p.activity_id===a.activity_id);return {activityId:a.activity_id,activityCode:a.activity_code,level:a.activity_level,lessonCode:a.activity_level==='T'?a.lesson_code:null,groupCode:a.group_code||null,title:a.title,attempted:attempts.some(t=>t.activity_id===a.activity_id&&(t.status==='finalized'||(answersById.get(t.attempt_id)?.length||0)>0)),officialCompleted:official.has(a.activity_id),progress:assigned[0]?.progress||own?.progress||null};});
  const lessons=[...new Set(catalog.filter(a=>a.activity_level==='T').map(a=>a.lesson_code))].map(code=>({lessonCode:code,...counts(activities.filter(a=>a.lessonCode===code))}));
  const groupList=m3?await groups.list(userId):[],groupSummary=groupList.map(g=>({...g,...counts(activities.filter(a=>a.groupCode===g.group_code))}));

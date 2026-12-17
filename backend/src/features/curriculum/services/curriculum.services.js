@@ -10,7 +10,7 @@ async function activityStates(userId, lessonId,includeGroups=false) {
  LEFT JOIN curriculum_activity_version v ON v.activity_id=a.activity_id AND v.publication_status='published' AND v.version_number=(SELECT MAX(v2.version_number) FROM curriculum_activity_version v2 WHERE v2.activity_id=a.activity_id AND v2.publication_status='published')
  LEFT JOIN curriculum_activity_version d ON d.activity_id=a.activity_id AND d.publication_status='draft' AND d.version_number=(SELECT MAX(d2.version_number) FROM curriculum_activity_version d2 WHERE d2.activity_id=a.activity_id AND d2.publication_status='draft')
  ${verifiedSummary} WHERE a.is_active=1 AND l.is_active=1 ${includeGroups?'':"AND a.activity_level='T'"} ${lessonId ? 'AND a.lesson_id=?' : ''} ORDER BY a.display_order`, lessonId ? [userId, lessonId] : [userId]);
-    const preview = await access.canPreview(userId);
+    const { canPreview: preview, canStudentOpenDraft: studentDraft } = await access.capabilities(userId);
     return Promise.all(rows.map(async (row) => {
         const { config, content_hash, content_status, ...a } = row;
         let ready = false;
@@ -27,7 +27,8 @@ async function activityStates(userId, lessonId,includeGroups=false) {
                     throw e;
             }
         }
-        return { ...a, draft_version_id:preview?a.draft_version_id:null, readiness: ready ? 'ready' : 'drafting', can_preview: preview };
+        const canOpenDraft = preview || (studentDraft && a.activity_level === 'T');
+        return { ...a, draft_version_id: preview ? a.draft_version_id : null, readiness: ready ? 'ready' : 'drafting', can_preview: canOpenDraft };
     }));
 }
 async function getLessons({ level, topic, userId, lessonCode, includeActivities = false }) {
@@ -77,7 +78,7 @@ async function getActivityByCode(code, userId) {
     const a = rows[0];
     const state = (await activityStates(userId, a.lesson_id,true)).find(state => state.activity_id === a.activity_id);
     const ready = state?.readiness === 'ready';
-    if (!ready && !(await access.canPreview(userId)))
+    if (!ready && !state?.can_preview)
         c.fail('Hoạt động đang biên soạn, chưa sẵn sàng học', 403);
     const { game_config, ...metadata } = a;
     return { ...metadata, game_config: null, media: [], readiness: ready ? 'ready' : 'drafting', preview_version_id:!ready?state?.draft_version_id:null };

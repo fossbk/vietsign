@@ -69,7 +69,10 @@ async function start(userId, activityId, payload, classContext=null) {
         let preview = activity.content_status !== 'ready' || !v;
         const classPractice=classContext?await require('./curriculumReview.service').practiceForStart(conn,userId,classContext.practiceId,activityId):null;
         if(classPractice){const [pinned]=await conn.execute('SELECT * FROM curriculum_activity_version WHERE version_id=? AND activity_id=?',[classPractice.version_id,activityId]);v=pinned[0];if(!v)c.fail('Phiên bản của lớp không tồn tại',409);preview=true;}
-        if (preview && !classPractice && !(await access.canPreview(userId, conn)))
+        const caps = preview && !classPractice ? await access.capabilities(userId, conn) : null;
+        const isTeacherPreview = Boolean(caps?.canPreview);
+        const isStudentDraft = Boolean(caps?.canStudentOpenDraft && activity.activity_level === 'T');
+        if (preview && !classPractice && !isTeacherPreview && !isStudentDraft)
             c.fail('Hoạt động đang biên soạn, chưa sẵn sàng học', 403);
         if (preview&&!classPractice) {
             const [drafts] = await conn.execute("SELECT * FROM curriculum_activity_version WHERE activity_id=? AND publication_status='draft' ORDER BY version_number DESC LIMIT 1", [activityId]);
@@ -103,7 +106,7 @@ async function start(userId, activityId, payload, classContext=null) {
         if (!attemptConfig.title && activity.title) attemptConfig.title = activity.title;
         if (attemptConfig.instruction == null && activity.instruction != null) attemptConfig.instruction = activity.instruction;
         delete attemptConfig.previewNavigation;
-        if (preview && !classPractice && config.runtime_version === 2 && ['G3A', 'G3B', 'G4C'].includes(config.sourcePackage?.phase))
+        if (preview && !classPractice && isTeacherPreview && config.runtime_version === 2 && ['G3A', 'G3B', 'G4C'].includes(config.sourcePackage?.phase))
             attemptConfig.previewNavigation = true;
         const a = { attempt_id: randomUUID(), activity_id: activityId, version_id: v.version_id, is_preview: Number(preview), status: 'open', snapshot: c.snapshot(attemptConfig), result: null };
         await conn.execute('INSERT INTO curriculum_attempt(attempt_id,user_id,activity_id,version_id,request_id,is_preview,snapshot) VALUES(?,?,?,?,?,?,?)', [a.attempt_id, userId, activityId, a.version_id, payload.requestId, a.is_preview, JSON.stringify(a.snapshot)]);
